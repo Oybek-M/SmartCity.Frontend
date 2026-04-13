@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
+import OrganizationsPage from './pages/OrganizationsPage'
 import BuildingsPage from './pages/BuildingsPage'
 import RoomsPage from './pages/RoomsPage'
 import SensorsPage from './pages/SensorsPage'
@@ -28,6 +29,7 @@ export default function App() {
             }
           >
             <Route index element={<DashboardPage />} />
+            <Route path="organizations" element={<OrganizationsPage />} />
             <Route path="buildings" element={<BuildingsPage />} />
             <Route path="rooms" element={<RoomsPage />} />
             <Route path="sensors" element={<SensorsPage />} />

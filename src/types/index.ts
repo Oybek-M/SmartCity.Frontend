@@ -11,16 +11,28 @@ export interface User {
   organizationId: number
 }
 
+export interface OrgType {
+  id: number
+  name: string
+  icon: string | null
+  color: string | null
+}
+
 export interface Organization {
   id: number
   name: string
-  type: string
-  address: string
-  lat: number
-  lng: number
-  contactPerson: string
-  contactPhone: string
+  fullName: string | null
+  address: string | null
+  phone: string | null
+  responsible: string | null
+  latitude: number | null
+  longitude: number | null
   isActive: boolean
+  createdAt: string
+  type: OrgType | null
+  buildingsCount: number
+  totalSensors: number
+  activeSensors: number
 }
 
 export interface Building {

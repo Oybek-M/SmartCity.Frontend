@@ -9,10 +9,12 @@ import {
   LogOut,
   User,
   ChevronRight,
+  Landmark,
 } from 'lucide-react'
 
 const navItems = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: '/organizations', label: 'Tashkilotlar', icon: Landmark },
   { to: '/buildings', label: 'Binolar', icon: Building2 },
   { to: '/rooms', label: 'Xonalar', icon: DoorOpen },
   { to: '/sensors', label: 'Sensorlar', icon: Activity },
