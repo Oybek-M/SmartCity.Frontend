@@ -1,14 +1,33 @@
 export interface LoginResponse {
   token: string
-  user: User
+  userId: number
+  name: string
+  email: string
+  role: UserRole
+  orgId?: number | null
 }
+
+export type UserRole = 'developer' | 'superadmin' | 'admin' | 'operator' | 'viewer' | 'orgresponsible'
 
 export interface User {
   id: number
+  name: string
   email: string
-  fullName: string
-  role: 'admin' | 'operator' | 'viewer'
-  organizationId: number
+  role: UserRole
+  orgId?: number
+  isActive: boolean
+  isDeleted?: boolean
+  createdDate?: string
+  editedDate?: string
+  organization?: { id: number; name: string } | null
+}
+
+export interface PagedResult<T> {
+  items: T[]
+  totalCount: number
+  page: number
+  pageSize: number
+  totalPages: number
 }
 
 export interface OrgType {
@@ -28,6 +47,9 @@ export interface Organization {
   latitude: number | null
   longitude: number | null
   isActive: boolean
+  isDeleted?: boolean
+  createdDate?: string
+  editedDate?: string
   createdAt: string
   type: OrgType | null
   buildingsCount: number
@@ -43,6 +65,9 @@ export interface Building {
   totalRooms: number | null
   yearBuilt: number | null
   isActive: boolean
+  isDeleted?: boolean
+  createdDate?: string
+  editedDate?: string
   organization: { id: number; name: string; type: { id: number; name: string; icon: string | null; color: string | null } } | null
   roomsCount: number
   totalSensors: number
@@ -59,6 +84,9 @@ export interface Room {
   roomType: string | null
   capacity: number | null
   isActive: boolean
+  isDeleted?: boolean
+  createdDate?: string
+  editedDate?: string
   building: { id: number; name: string; orgName: string | null } | null
   sensorsCount: number
   activeSensors: number
@@ -72,13 +100,20 @@ export interface Sensor {
   buildingName: string | null
   orgName: string | null
   serialNumber: string
-  model: string
+  nvsSecret?: string
+  model: string | null
   token: string
   locationDesc: string | null
   isActive: boolean
+  isDeleted?: boolean
+  createdDate?: string
+  editedDate?: string
   installedAt: string
   lastSeenAt: string | null
   isOnline: boolean
+  latestTemp: number | null
+  latestHumidity: number | null
+  latestReadingAt: string | null
 }
 
 export interface Alert {

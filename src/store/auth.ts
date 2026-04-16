@@ -6,9 +6,12 @@ interface AuthState {
   user: User | null
   setAuth: (token: string, user: User) => void
   logout: () => void
+  hasRole: (roles: string[]) => boolean
+  isGlobalAdmin: () => boolean
+  isAdminUp: () => boolean
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
+export const useAuthStore = create<AuthState>((set, get) => ({
   token: localStorage.getItem('token'),
   user: (() => {
     try {
@@ -27,5 +30,17 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     set({ token: null, user: null })
+  },
+  hasRole: (roles: string[]) => {
+    const role = get().user?.role ?? ''
+    return roles.includes(role)
+  },
+  isGlobalAdmin: () => {
+    const role = get().user?.role ?? ''
+    return ['developer', 'superadmin'].includes(role)
+  },
+  isAdminUp: () => {
+    const role = get().user?.role ?? ''
+    return ['developer', 'superadmin', 'admin'].includes(role)
   },
 }))
