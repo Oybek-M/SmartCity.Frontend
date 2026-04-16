@@ -1,16 +1,45 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
-import type { DashboardStats } from '../types'
+import type { DashboardStats, Alert, Sensor, PagedResult } from '../types'
 import {
-  Building2, Activity, Bell, WifiOff, CheckCircle2, AlertTriangle,
-  TrendingUp, Users, Thermometer, Droplets
-} from 'lucide-react'
-import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, PieChart, Pie, Cell, Legend
+  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts'
 
-// ── Types ─────────────────────────────────────────────────────────────────
+// ── CSS injected once ──────────────────────────────────────────────────────
+const CSS = `
+  @keyframes scan { 0%{top:0;opacity:1} 100%{top:100%;opacity:0.3} }
+  @keyframes pulse-dot { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.5);opacity:0.6} }
+  @keyframes ticker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
+  @keyframes barGrow { from{transform:scaleY(0)} to{transform:scaleY(1)} }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  @keyframes floatUp { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
+  .sc-scan { position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(0,245,255,0.6),transparent);animation:scan 6s linear infinite;z-index:9999;pointer-events:none; }
+  .sc-pulse { width:8px;height:8px;border-radius:50%;background:#00ff88;box-shadow:0 0 8px #00ff88;animation:pulse-dot 2s ease-in-out infinite;display:inline-block; }
+  .sc-ticker-inner { animation:ticker 30s linear infinite;white-space:nowrap;display:inline-block; }
+  .sc-mini-bar { display:inline-block;width:6px;background:linear-gradient(to top,#0080ff,#00f5ff);border-radius:2px 2px 0 0;vertical-align:bottom;margin:0 1px;box-shadow:0 0 4px #00f5ff;animation:barGrow 1s ease-out backwards; }
+  .sc-blink { animation:blink 2s ease-in-out infinite; }
+  .sc-float { animation:floatUp 4s ease-in-out infinite; }
+  .sc-panel { background:rgba(0,20,50,0.85);border:1px solid rgba(0,245,255,0.25);border-radius:4px;position:relative;backdrop-filter:blur(12px);overflow:hidden; }
+  .sc-panel::before { content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#00f5ff,transparent);opacity:0.8; }
+  .sc-hbar-outer { height:6px;background:rgba(0,245,255,0.1);border-radius:3px;overflow:hidden;border:1px solid rgba(0,245,255,0.15); }
+  .sc-hbar-inner { height:100%;border-radius:3px;background:linear-gradient(90deg,#0080ff,#00f5ff);box-shadow:0 0 8px #00f5ff;transition:width 1.5s cubic-bezier(0.4,0,0.2,1); }
+  .sc-data-row:hover { background:rgba(0,245,255,0.06); }
+  .sc-stat-card { background:rgba(0,30,70,0.6);border:1px solid rgba(0,245,255,0.2);border-radius:4px;padding:10px 14px;position:relative;overflow:hidden; }
+  .sc-stat-card::after { content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,#00f5ff,transparent);opacity:0.5; }
+  .sc-corner { position:absolute;width:10px;height:10px;border-color:#00f5ff;border-style:solid;opacity:0.9; }
+  .sc-corner.tl { top:0;left:0;border-width:2px 0 0 2px; }
+  .sc-corner.tr { top:0;right:0;border-width:2px 2px 0 0; }
+  .sc-corner.bl { bottom:0;left:0;border-width:0 0 2px 2px; }
+  .sc-corner.br { bottom:0;right:0;border-width:0 2px 2px 0; }
+  .glow-cyan { color:#00f5ff;text-shadow:0 0 10px #00f5ff,0 0 30px rgba(0,245,255,0.4); }
+  .glow-green { color:#00ff88;text-shadow:0 0 10px #00ff88; }
+  .glow-orange { color:#ff8c00;text-shadow:0 0 10px #ff8c00; }
+  .glow-red { color:#ff3366;text-shadow:0 0 10px #ff3366; }
+  .sc-sec-num { font-family:'Orbitron',sans-serif;font-size:28px;font-weight:900;opacity:0.12;position:absolute;right:12px;top:6px;letter-spacing:2px;color:#00f5ff;pointer-events:none; }
+`
+
+// ── Types ──────────────────────────────────────────────────────────────────
 interface ChartPoint { Hour: string; AvgTemp: number; AvgHumidity: number; Count: number }
 interface OrgOverview {
   id: number; name: string; status: 'ok' | 'warning' | 'critical'
@@ -19,388 +48,729 @@ interface OrgOverview {
   type?: { name: string; icon: string; color: string }
 }
 
-// ── Helpers ────────────────────────────────────────────────────────────────
-const glass = {
-  background: 'rgba(13,27,60,0.75)',
-  border: '1px solid rgba(59,130,246,0.18)',
-  backdropFilter: 'blur(12px)',
-}
-const glassHover = {
-  background: 'rgba(15,32,72,0.85)',
-  border: '1px solid rgba(59,130,246,0.35)',
-  backdropFilter: 'blur(12px)',
-}
-
-const STATUS_COLOR: Record<string, string> = {
-  ok: '#22c55e', warning: '#f59e0b', critical: '#ef4444', 'no-sensors': '#6b7280'
-}
-const STATUS_LABEL: Record<string, string> = {
-  ok: 'Normal', warning: 'Ogohlantirish', critical: 'Kritik', 'no-sensors': 'Sensor yo\'q'
+// ── Panel corners helper ───────────────────────────────────────────────────
+function Corners() {
+  return (
+    <>
+      <div className="sc-corner tl" />
+      <div className="sc-corner tr" />
+      <div className="sc-corner bl" />
+      <div className="sc-corner br" />
+    </>
+  )
 }
 
-function orgIcon(icon?: string) {
-  if (icon === 'school') return '🏫'
-  if (icon === 'baby')   return '🧒'
-  return '🏛️'
+// ── Horizontal bar ─────────────────────────────────────────────────────────
+function HBar({ pct, color }: { pct: number; color?: string }) {
+  return (
+    <div className="sc-hbar-outer">
+      <div className="sc-hbar-inner" style={{ width: `${Math.min(pct, 100)}%`, background: color }} />
+    </div>
+  )
 }
 
-// ── Stat Card ─────────────────────────────────────────────────────────────
-function StatCard({
-  label, value, icon: Icon, gradient, sub, badge
+// ── KPI Stat Card ─────────────────────────────────────────────────────────
+function KpiCard({
+  label, value, unit, sub, barPct, barColor, badge, alertStyle
 }: {
-  label: string; value: number | string; icon: React.ElementType
-  gradient: string; sub?: string; badge?: { text: string; color: string }
+  label: string; value: string | number; unit?: string; sub?: string
+  barPct?: number; barColor?: string; badge?: string; alertStyle?: boolean
 }) {
   return (
-    <div className="rounded-2xl p-5 relative overflow-hidden" style={glass}>
-      <div className="absolute inset-0 pointer-events-none rounded-2xl"
-        style={{ background: gradient, opacity: 0.12 }} />
-      <div className="relative z-10 flex items-start justify-between">
-        <div>
-          <p className="text-xs text-blue-300 font-medium uppercase tracking-wider mb-2">{label}</p>
-          <p className="text-3xl font-bold text-white mb-1">
-            {typeof value === 'number' ? value.toLocaleString() : value}
-          </p>
-          {sub && <p className="text-xs text-blue-200/60">{sub}</p>}
-        </div>
-        <div className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
-          style={{ background: gradient, opacity: 0.9 }}>
-          <Icon size={20} className="text-white" />
-        </div>
+    <div className="sc-stat-card" style={alertStyle ? { borderColor: 'rgba(255,51,102,0.4)' } : undefined}>
+      <div className="text-xs tracking-wider uppercase mb-1"
+        style={{ color: alertStyle ? '#ff3366' : '#00f5ff', opacity: 0.7 }}>
+        {label}
       </div>
+      <div className="flex items-end gap-1">
+        <div className="text-3xl font-black" style={{
+          fontFamily: "'Orbitron', sans-serif",
+          color: alertStyle ? '#ff3366' : '#00f5ff',
+          textShadow: alertStyle ? '0 0 12px #ff3366' : '0 0 10px #00f5ff, 0 0 30px rgba(0,245,255,0.4)'
+        }}>
+          {value}
+        </div>
+        {unit && <div className="text-lg mb-0.5" style={{ color: alertStyle ? '#ff8888' : '#00f5ff' }}>{unit}</div>}
+      </div>
+      {sub && <div className="text-xs mt-0.5" style={{ color: '#cce8ff', opacity: 0.45 }}>{sub}</div>}
+      {barPct !== undefined && (
+        <div className="mt-2">
+          <HBar pct={barPct} color={barColor} />
+        </div>
+      )}
       {badge && (
-        <div className="relative z-10 mt-3">
-          <span className="text-xs px-2 py-0.5 rounded-full font-medium"
-            style={{ background: `${badge.color}22`, color: badge.color, border: `1px solid ${badge.color}44` }}>
-            {badge.text}
-          </span>
+        <div className="mt-1">
+          {alertStyle ? (
+            <span className="sc-blink text-xs" style={{
+              background: 'rgba(255,51,102,0.15)', border: '1px solid rgba(255,51,102,0.5)',
+              borderRadius: 3, padding: '2px 8px', color: '#ff3366'
+            }}>⚠ {badge}</span>
+          ) : (
+            <span className="text-xs" style={{ color: badge.startsWith('↑') ? '#ff8c00' : '#00ff88' }}>{badge}</span>
+          )}
         </div>
       )}
     </div>
   )
 }
 
-// ── Custom Tooltip ────────────────────────────────────────────────────────
+// ── Live clock ─────────────────────────────────────────────────────────────
+function useClock() {
+  const [time, setTime] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setTime(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return time
+}
+
+// ── Yandex Map ─────────────────────────────────────────────────────────────
+function YandexMap({ apiKey }: { apiKey: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<any>(null)
+
+  useEffect(() => {
+    if (!ref.current) return
+    const scriptId = 'ymaps-script'
+    if (!document.getElementById(scriptId)) {
+      const script = document.createElement('script')
+      script.id = scriptId
+      script.src = `https://api-maps.yandex.ru/2.1/?apikey=${apiKey}&lang=uz_UZ`
+      script.async = true
+      document.head.appendChild(script)
+      script.onload = initMap
+    } else if ((window as any).ymaps) {
+      (window as any).ymaps.ready(initMap)
+    } else {
+      document.getElementById(scriptId)!.addEventListener('load', initMap)
+    }
+
+    function initMap() {
+      const ymaps = (window as any).ymaps
+      if (!ymaps || !ref.current || mapRef.current) return
+      ymaps.ready(() => {
+        if (!ref.current || mapRef.current) return
+        const map = new ymaps.Map(ref.current, {
+          center: [40.7821, 72.3442],
+          zoom: 9,
+          controls: ['zoomControl'],
+        }, { scrollZoomBehavior: false })
+        mapRef.current = map
+
+        const districts = [
+          { name: 'Andijon sh.',  coords: [40.7821, 72.3442], pct: 98, color: '#00ff88' },
+          { name: 'Asaka',        coords: [40.6430, 72.2330], pct: 94, color: '#00ff88' },
+          { name: 'Baliqchi',     coords: [40.8900, 72.4500], pct: 87, color: '#ff8c00' },
+          { name: 'Bo\'ston',     coords: [40.5200, 72.0800], pct: 91, color: '#00ff88' },
+          { name: 'Buloqboshi',   coords: [40.7200, 72.5600], pct: 83, color: '#ff8c00' },
+          { name: 'Izboskan',     coords: [40.8100, 72.3100], pct: 79, color: '#ff8c00' },
+          { name: 'Jalaquduq',    coords: [40.9500, 72.5000], pct: 95, color: '#00ff88' },
+          { name: 'Xo\'jaobod',   coords: [40.6800, 72.6200], pct: 88, color: '#ff8c00' },
+          { name: 'Marhamat',     coords: [40.4700, 72.3000], pct: 92, color: '#00ff88' },
+          { name: 'Oltinko\'l',   coords: [40.8500, 72.1500], pct: 76, color: '#ff8c00' },
+          { name: 'Paxtaobod',    coords: [40.6000, 72.5400], pct: 65, color: '#ff3366' },
+          { name: 'Shahrixon',    coords: [40.7100, 72.0500], pct: 90, color: '#00ff88' },
+          { name: 'Ulugnor',      coords: [40.5800, 72.4200], pct: 85, color: '#ff8c00' },
+          { name: 'Qo\'rg\'ontepa', coords: [40.7500, 72.7800], pct: 93, color: '#00ff88' },
+        ]
+
+        districts.forEach(d => {
+          const placemark = new ymaps.Placemark(d.coords, {
+            balloonContent: `<b>${d.name}</b><br/>Faollik: ${d.pct}%`
+          }, {
+            preset: 'islands#circleIcon',
+            iconColor: d.color,
+          })
+          map.geoObjects.add(placemark)
+        })
+      })
+    }
+
+    return () => {
+      if (mapRef.current) {
+        mapRef.current.destroy()
+        mapRef.current = null
+      }
+    }
+  }, [apiKey])
+
+  return (
+    <div ref={ref} style={{
+      width: '100%', height: '100%', minHeight: 380, borderRadius: 3,
+      filter: 'hue-rotate(180deg) invert(0.85) saturate(2)'
+    }} />
+  )
+}
+
+// ── Tooltip ────────────────────────────────────────────────────────────────
 function ChartTooltip({ active, payload, label }: any) {
   if (!active || !payload?.length) return null
   return (
-    <div className="rounded-xl px-4 py-3 text-sm" style={{
-      background: 'rgba(10,22,50,0.95)', border: '1px solid rgba(59,130,246,0.3)'
-    }}>
-      <p className="text-blue-300 font-semibold mb-2">{label}</p>
+    <div style={{ background: 'rgba(2,11,24,0.95)', border: '1px solid rgba(0,245,255,0.3)', borderRadius: 4, padding: '8px 14px', fontFamily: "'Rajdhani', sans-serif" }}>
+      <p style={{ color: '#00f5ff', marginBottom: 4, fontWeight: 600 }}>{label}</p>
       {payload.map((p: any) => (
-        <p key={p.name} style={{ color: p.color }}>
-          {p.name === 'AvgTemp' ? '🌡 Harorat' : '💧 Namlik'}: <b>{p.value}</b>
-          {p.name === 'AvgTemp' ? '°C' : '%'}
+        <p key={p.name} style={{ color: p.color, fontSize: 13 }}>
+          {p.name === 'AvgTemp' ? 'Harorat' : 'Namlik'}: <b>{p.value}{p.name === 'AvgTemp' ? '°C' : '%'}</b>
         </p>
       ))}
     </div>
   )
 }
 
-// ── Loading Skeleton ──────────────────────────────────────────────────────
-function Skeleton({ h = 'h-32' }: { h?: string }) {
-  return <div className={`rounded-2xl ${h} animate-pulse`}
-    style={{ background: 'rgba(30,50,100,0.4)', border: '1px solid rgba(59,130,246,0.1)' }} />
-}
-
-// ── Main Page ─────────────────────────────────────────────────────────────
+// ── Main Dashboard ─────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const now = useClock()
+
+  const { data: stats } = useQuery({
     queryKey: ['dashboard-stats'],
     queryFn: () => api.get<DashboardStats>('/dashboard/stats').then(r => r.data),
     refetchInterval: 30_000,
   })
 
-  const { data: chart = [], isLoading: chartLoading } = useQuery({
+  const { data: chart = [] } = useQuery({
     queryKey: ['dashboard-chart'],
     queryFn: () => api.get<ChartPoint[]>('/dashboard/chart-data').then(r => r.data),
     refetchInterval: 60_000,
   })
 
-  const { data: overview = [], isLoading: overviewLoading } = useQuery({
+  const { data: overview = [] } = useQuery({
     queryKey: ['dashboard-overview'],
     queryFn: () => api.get<OrgOverview[]>('/dashboard/overview').then(r => r.data),
     refetchInterval: 60_000,
   })
 
-  const pageStyle = {
-    minHeight: '100%',
-    background: 'linear-gradient(135deg, #060e1f 0%, #0a1628 40%, #0d1f3c 70%, #091524 100%)',
-  }
+  const { data: alertsData } = useQuery({
+    queryKey: ['alerts-recent'],
+    queryFn: () => api.get<{ items: Alert[] }>('/alerts?page=1&pageSize=4&unresolvedOnly=true').then(r => r.data),
+    refetchInterval: 30_000,
+  })
 
-  if (statsLoading) {
-    return (
-      <div className="p-6" style={pageStyle}>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} />)}
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <Skeleton h="h-72" />
-          <Skeleton h="h-72" />
-          <Skeleton h="h-72" />
-        </div>
-      </div>
-    )
-  }
+  const { data: liveSensorsData } = useQuery({
+    queryKey: ['dashboard-live-sensors'],
+    queryFn: () => api.get<PagedResult<Sensor>>('/sensors?activeOnly=true&pageSize=8').then(r => r.data),
+    refetchInterval: 15_000,
+  })
+  const liveSensors = liveSensorsData?.items ?? []
 
-  if (!stats) {
-    return (
-      <div className="p-6" style={pageStyle}>
-        <div className="rounded-2xl p-5" style={{
-          background: 'rgba(127,29,29,0.3)', border: '1px solid rgba(239,68,68,0.3)'
-        }}>
-          <p className="text-red-400">API ga ulanib bo'lmadi. Backend ishlab turganini tekshiring.</p>
-        </div>
-      </div>
-    )
-  }
+  const recentAlerts = alertsData?.items ?? []
 
-  const onlinePct = stats.sensors.total > 0
+  const onlinePct = stats && stats.sensors.total > 0
     ? Math.round((stats.sensors.online / stats.sensors.total) * 100) : 0
-  const offlinePct = 100 - onlinePct
 
-  const pieData = [
-    { name: 'Online', value: stats.sensors.online },
-    { name: 'Offline', value: stats.sensors.offline },
+  const topOrgs = overview
+    .filter(o => o.totalSensors > 0)
+    .map(o => ({ name: o.name, pct: Math.round((o.onlineSensors / o.totalSensors) * 100) }))
+    .sort((a, b) => b.pct - a.pct)
+    .slice(0, 5)
+
+  const districts = [
+    { name: 'Andijon sh.', orgs: 38 }, { name: 'Asaka', orgs: 24 },
+    { name: 'Baliqchi', orgs: 18 },   { name: 'Bo\'ston', orgs: 16 },
+    { name: 'Buloqboshi', orgs: 14 }, { name: 'Izboskan', orgs: 19 },
+    { name: 'Jalaquduq', orgs: 13 },  { name: 'Xo\'jaobod', orgs: 12 },
+    { name: 'Marhamat', orgs: 17 },   { name: 'Oltinko\'l', orgs: 15 },
+    { name: 'Paxtaobod', orgs: 11 },  { name: 'Shahrixon', orgs: 21 },
+    { name: 'Ulugnor', orgs: 9 },     { name: 'Qo\'rg\'ontepa', orgs: 7 },
   ]
 
-  const okCount       = overview.filter(o => o.status === 'ok').length
-  const warningCount  = overview.filter(o => o.status === 'warning').length
-  const criticalCount = overview.filter(o => o.status === 'critical').length
+  const barData = chart.slice(-12).map(p => ({
+    ...p,
+    h: Math.round((p.Count / (Math.max(...chart.map(x => x.Count)) || 1)) * 100)
+  }))
+
+  const YANDEX_API_KEY = 'your-api-key'
+
+  const timeStr = now.toLocaleTimeString('uz-UZ', { hour12: false })
+  const dateStr = now.toLocaleDateString('uz-UZ', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })
+
+  const tickerText = `⬥ Barcha tizimlar FAOL \u00a0\u00a0⬥ Umumiy sensorlar: ${stats?.sensors.total ?? '...'} ta \u00a0\u00a0⬥ Onlayn tashkilotlar: ${stats?.sensors.online ?? '...'} faol \u00a0\u00a0⬥ Kritik ogohlantirishlar: ${stats?.alerts.critical ?? '...'} ta \u00a0\u00a0⬥ Barcha tizimlar FAOL \u00a0\u00a0⬥ Umumiy sensorlar: ${stats?.sensors.total ?? '...'} ta \u00a0\u00a0⬥ Onlayn tashkilotlar: ${stats?.sensors.online ?? '...'} faol \u00a0\u00a0`
 
   return (
-    <div className="p-6" style={pageStyle}>
-      {/* Header */}
-      <div className="mb-7">
-        <h1 className="text-2xl font-bold text-white tracking-tight">Dashboard</h1>
-        <p className="text-blue-300/60 text-sm mt-1">
-          Andijon viloyati IoT monitoring · Real-time
-        </p>
-      </div>
+    <div style={{
+      minHeight: '100%',
+      background: '#020b18',
+      backgroundImage: 'linear-gradient(rgba(0,245,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(0,245,255,0.04) 1px, transparent 1px)',
+      backgroundSize: '50px 50px',
+      fontFamily: "'Rajdhani', sans-serif",
+      color: '#cce8ff',
+      position: 'relative',
+    }}>
+      <style>{CSS}</style>
+      <div className="sc-scan" />
 
-      {/* ── Stat Cards ─────────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard
-          label="Tashkilotlar"
-          value={stats.organizations.total}
-          icon={Users}
-          gradient="linear-gradient(135deg,#3b82f6,#1d4ed8)"
-          sub={`${overview.length} aktiv`}
-        />
-        <StatCard
-          label="Online sensorlar"
-          value={stats.sensors.online}
-          icon={CheckCircle2}
-          gradient="linear-gradient(135deg,#22c55e,#15803d)"
-          sub={`${onlinePct}% ishlayapti`}
-          badge={onlinePct >= 90 ? { text: 'Yaxshi', color: '#22c55e' } : undefined}
-        />
-        <StatCard
-          label="Oflayn sensorlar"
-          value={stats.sensors.offline}
-          icon={WifiOff}
-          gradient="linear-gradient(135deg,#f59e0b,#b45309)"
-          sub={`${offlinePct}% ishlamayapti`}
-          badge={stats.sensors.offline > 0 ? { text: 'Diqqat', color: '#f59e0b' } : undefined}
-        />
-        <StatCard
-          label="Faol alertlar"
-          value={stats.alerts.active}
-          icon={Bell}
-          gradient="linear-gradient(135deg,#ef4444,#b91c1c)"
-          sub={`${stats.alerts.critical} kritik`}
-          badge={stats.alerts.critical > 0 ? { text: 'Kritik bor', color: '#ef4444' } : undefined}
-        />
-      </div>
+      {/* Radial bg glow */}
+      <div style={{
+        position: 'fixed', inset: 0, pointerEvents: 'none', zIndex: 0,
+        background: 'radial-gradient(ellipse 80% 60% at 50% 10%, rgba(0,80,200,0.15) 0%, transparent 70%), radial-gradient(ellipse 60% 50% at 80% 80%, rgba(0,200,180,0.08) 0%, transparent 60%)'
+      }} />
 
-      {/* ── Secondary Cards ─────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <StatCard label="Jami binolar"  value={stats.buildings.total} icon={Building2}    gradient="linear-gradient(135deg,#6366f1,#4338ca)" />
-        <StatCard label="Jami xonalar"  value={stats.rooms.total}     icon={TrendingUp}   gradient="linear-gradient(135deg,#8b5cf6,#6d28d9)" />
-        <StatCard label="Jami sensorlar" value={stats.sensors.total}  icon={Activity}     gradient="linear-gradient(135deg,#0ea5e9,#0369a1)" />
-        <StatCard
-          label="O'rt. harorat (24h)"
-          value={stats.last24h.avgTemperature != null ? `${stats.last24h.avgTemperature}°C` : '—'}
-          icon={Thermometer}
-          gradient="linear-gradient(135deg,#f97316,#c2410c)"
-          sub={stats.last24h.avgHumidity != null ? `Namlik: ${stats.last24h.avgHumidity}%` : undefined}
-        />
-      </div>
+      <div style={{ position: 'relative', zIndex: 1 }}>
 
-      {/* ── Charts Row ───────────────────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        {/* Area Chart */}
-        <div className="lg:col-span-2 rounded-2xl p-5" style={glass}>
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-white font-semibold">24 soatlik monitoring</h2>
-            <div className="flex gap-4 text-xs text-blue-300/60">
-              <span className="flex items-center gap-1"><span className="w-3 h-0.5 inline-block rounded" style={{ background: '#f97316' }} /> Harorat</span>
-              <span className="flex items-center gap-1"><span className="w-3 h-0.5 inline-block rounded" style={{ background: '#38bdf8' }} /> Namlik</span>
-            </div>
-          </div>
-          {chartLoading ? (
-            <div className="h-52 animate-pulse rounded-xl" style={{ background: 'rgba(30,50,100,0.3)' }} />
-          ) : chart.length === 0 ? (
-            <div className="h-52 flex items-center justify-center">
-              <div className="text-center">
-                <Droplets size={32} className="text-blue-400/30 mx-auto mb-2" />
-                <p className="text-blue-300/40 text-sm">Ma'lumot yo'q</p>
+        {/* ══ HEADER ══ */}
+        <header style={{ padding: '12px 16px 8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+            {/* Left: Logo/Title */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.6, lineHeight: 1.4 }}>
+                O'ZBEKISTON<br />RESPUBLIKASI
+              </div>
+              <div style={{ width: 1, height: 40, background: '#00f5ff', opacity: 0.3 }} />
+              <div>
+                <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 22, fontWeight: 900, letterSpacing: '0.15em', color: '#00f5ff', textShadow: '0 0 10px #00f5ff, 0 0 30px rgba(0,245,255,0.4)' }}>
+                  ANDIJON VILOYATI
+                </div>
+                <div style={{ fontSize: 11, letterSpacing: '0.25em', color: '#7dd3fc', opacity: 0.65, marginTop: 2 }}>
+                  AQLLI MONITORING TIZIMI — SmartRegion 2025
+                </div>
               </div>
             </div>
-          ) : (
-            <ResponsiveContainer width="100%" height={210}>
-              <AreaChart data={chart} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="tempGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor="#f97316" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#f97316" stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor="#38bdf8" stopOpacity={0.35} />
-                    <stop offset="95%" stopColor="#38bdf8" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(59,130,246,0.1)" />
-                <XAxis dataKey="Hour" tick={{ fill: '#93c5fd', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fill: '#93c5fd', fontSize: 11 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<ChartTooltip />} />
-                <Area type="monotone" dataKey="AvgTemp"     stroke="#f97316" strokeWidth={2} fill="url(#tempGrad)" dot={false} />
-                <Area type="monotone" dataKey="AvgHumidity" stroke="#38bdf8" strokeWidth={2} fill="url(#humGrad)"  dot={false} />
-              </AreaChart>
-            </ResponsiveContainer>
-          )}
-        </div>
 
-        {/* Pie Chart */}
-        <div className="rounded-2xl p-5" style={glass}>
-          <h2 className="text-white font-semibold mb-4">Sensor holati</h2>
-          <div className="relative">
-            <ResponsiveContainer width="100%" height={180}>
-              <PieChart>
-                <Pie data={pieData} cx="50%" cy="50%" innerRadius={55} outerRadius={80}
-                  dataKey="value" paddingAngle={3} strokeWidth={0}>
-                  <Cell fill="#22c55e" />
-                  <Cell fill="#ef4444" />
-                </Pie>
-                <Tooltip
-                  contentStyle={{ background: 'rgba(10,22,50,0.95)', border: '1px solid rgba(59,130,246,0.3)', borderRadius: 12 }}
-                  itemStyle={{ color: '#93c5fd' }}
-                />
-                <Legend
-                  iconType="circle"
-                  iconSize={8}
-                  formatter={(value) => <span style={{ color: '#93c5fd', fontSize: 12 }}>{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-            {/* Center label */}
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none"
-              style={{ paddingBottom: 24 }}>
-              <div className="text-center">
-                <p className="text-2xl font-bold" style={{ color: onlinePct >= 80 ? '#22c55e' : '#f59e0b' }}>
-                  {onlinePct}%
-                </p>
-                <p className="text-xs text-blue-300/50">online</p>
+            {/* Center: Ticker */}
+            <div style={{ flex: 1, maxWidth: 520, overflow: 'hidden', fontSize: 11, opacity: 0.5, border: '1px solid rgba(0,245,255,0.15)', borderRadius: 3, padding: '2px 8px' }}>
+              <div className="sc-ticker-inner" style={{ color: '#7dd3fc', fontFamily: "'Share Tech Mono', monospace" }}>
+                {tickerText}
+              </div>
+            </div>
+
+            {/* Right: Clock */}
+            <div style={{ textAlign: 'right' }}>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 20, fontWeight: 700, color: '#00f5ff', textShadow: '0 0 10px #00f5ff', fontVariantNumeric: 'tabular-nums' }}>
+                {timeStr}
+              </div>
+              <div style={{ fontSize: 11, color: '#7dd3fc', opacity: 0.55, fontFamily: "'Share Tech Mono', monospace" }}>
+                {dateStr}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                <div className="sc-pulse" />
+                <span style={{ fontSize: 11, color: '#00ff88', letterSpacing: '0.1em' }}>JONLI UZATISH</span>
               </div>
             </div>
           </div>
+          <div style={{ height: 1, background: 'linear-gradient(90deg,transparent,#00f5ff,#00e5cc,transparent)', marginTop: 8, opacity: 0.5 }} />
+        </header>
 
-          {/* Mini stats */}
-          <div className="mt-2 space-y-2">
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-green-400 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-green-400 inline-block" />
-                Online
-              </span>
-              <span className="text-white font-semibold">{stats.sensors.online}</span>
+        {/* ══ KPI ROW ══ */}
+        <section style={{ padding: '4px 16px 0' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 8 }}>
+            <KpiCard
+              label="Tashkilotlar"
+              value={stats?.organizations.total ?? '—'}
+              sub="ta ulangan"
+              barPct={onlinePct}
+              badge={`${onlinePct}% onlayn`}
+            />
+            <KpiCard
+              label="Binolar"
+              value={stats?.buildings.total ?? '—'}
+              sub="ta ro'yxatda"
+              barPct={88}
+              barColor="linear-gradient(90deg,#0080ff,#00e5cc)"
+            />
+            <KpiCard
+              label="Xonalar"
+              value={stats?.rooms.total ?? '—'}
+              sub="ta nazorat ostida"
+              barPct={91}
+            />
+            <KpiCard
+              label="Datchiklar"
+              value={stats?.sensors.total ?? '—'}
+              sub="ta o'rnatilgan"
+              barPct={onlinePct}
+              badge={stats ? `${stats.sensors.online} / ${stats.sensors.total} ishlaydi` : undefined}
+            />
+            <KpiCard
+              label="O'rtacha harorat"
+              value={stats?.last24h.avgTemperature != null ? stats.last24h.avgTemperature : '—'}
+              unit="°C"
+              sub="barcha xonalar bo'yicha"
+              barPct={stats?.last24h.avgTemperature != null ? (stats.last24h.avgTemperature / 50) * 100 : 0}
+              barColor="linear-gradient(90deg,#0080ff,#ff8c00)"
+              badge={stats?.last24h.avgTemperature != null ? `${stats.last24h.avgTemperature > 25 ? '↑' : '↓'} harorat` : undefined}
+            />
+            <KpiCard
+              label="O'rtacha namlik"
+              value={stats?.last24h.avgHumidity != null ? stats.last24h.avgHumidity : '—'}
+              unit="%"
+              sub="optimal: 40–60%"
+              barPct={stats?.last24h.avgHumidity ?? 0}
+              badge={stats?.last24h.avgHumidity != null && stats.last24h.avgHumidity >= 40 && stats.last24h.avgHumidity <= 60 ? '✓ Norma doirasida' : undefined}
+            />
+            <KpiCard
+              label="Ogohlantirishlar"
+              value={stats?.alerts.active ?? '—'}
+              sub="kritik xabar"
+              barPct={stats && stats.sensors.total > 0 ? (stats.alerts.active / stats.sensors.total) * 100 : 0}
+              barColor="linear-gradient(90deg,#ff3366,#ff8c00)"
+              badge="DIQQAT"
+              alertStyle={(stats?.alerts.active ?? 0) > 0}
+            />
+          </div>
+        </section>
+
+        {/* ══ MAIN 3-COL GRID ══ */}
+        <main style={{ padding: '8px 16px 0', display: 'grid', gridTemplateColumns: '200px 1fr 260px', gap: 8 }}>
+
+          {/* LEFT: District table */}
+          <div className="sc-panel" style={{ maxHeight: 440, display: 'flex', flexDirection: 'column' }}>
+            <Corners />
+            <div style={{ padding: '10px 12px 8px', borderBottom: '1px solid rgba(0,245,255,0.15)' }}>
+              <div className="sc-sec-num">01</div>
+              <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Tumanlar</div>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc' }}>Reytingi</div>
             </div>
-            <div className="flex justify-between items-center text-sm">
-              <span className="text-red-400 flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-red-400 inline-block" />
-                Offline
-              </span>
-              <span className="text-white font-semibold">{stats.sensors.offline}</span>
+            <div style={{ overflowY: 'auto', flex: 1, scrollbarWidth: 'none' }}>
+              <table style={{ width: '100%', fontSize: 11, borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ color: '#00f5ff', opacity: 0.45 }}>
+                    <th style={{ textAlign: 'left', padding: '4px 8px', fontWeight: 400 }}>#</th>
+                    <th style={{ textAlign: 'left', padding: '4px 0', fontWeight: 400 }}>Tuman</th>
+                    <th style={{ textAlign: 'right', padding: '4px 8px', fontWeight: 400 }}>Org</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {districts.map((d, i) => (
+                    <tr key={d.name} className="sc-data-row" style={{ borderBottom: '1px solid rgba(0,245,255,0.08)', transition: 'background 0.2s' }}>
+                      <td style={{ padding: '5px 8px', color: '#00f5ff', fontWeight: 700 }}>{i + 1}</td>
+                      <td style={{ padding: '5px 0', color: '#b8d4f0' }}>{d.name}</td>
+                      <td style={{ padding: '5px 8px', textAlign: 'right', fontFamily: "'Share Tech Mono',monospace", color: '#7dd3fc' }}>{d.orgs}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* ── Org Overview Table ───────────────────────── */}
-      <div className="rounded-2xl p-5" style={glass}>
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-white font-semibold">Tashkilotlar holati</h2>
-          <div className="flex gap-3 text-xs">
-            <span className="text-green-400">{okCount} normal</span>
-            <span className="text-yellow-400">{warningCount} ogohlantirish</span>
-            <span className="text-red-400">{criticalCount} kritik</span>
+          {/* CENTER: Yandex Map */}
+          <div className="sc-panel" style={{ position: 'relative', minHeight: 440 }}>
+            <Corners />
+            {/* Map title overlay */}
+            <div style={{ position: 'absolute', top: 10, left: 10, zIndex: 20, background: 'rgba(2,11,24,0.8)', padding: '6px 12px', borderLeft: '2px solid #00f5ff', borderRadius: 2 }}>
+              <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Geospatial</div>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#b8d4f0' }}>Andijon Viloyati Xaritasi</div>
+            </div>
+            {/* Map legend */}
+            <div style={{ position: 'absolute', bottom: 10, right: 10, zIndex: 20, background: 'rgba(2,11,24,0.85)', padding: '8px 12px', border: '1px solid rgba(0,245,255,0.2)', borderRadius: 3, fontSize: 11 }}>
+              {[['#00ff88', 'Faol (95%+)'], ['#ff8c00', 'Qisman (70-94%)'], ['#ff3366', 'Muammo (<70%)']].map(([c, l]) => (
+                <div key={l} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                  <div style={{ width: 10, height: 10, borderRadius: '50%', background: c, boxShadow: `0 0 6px ${c}` }} />
+                  <span style={{ color: '#b8d4f0' }}>{l}</span>
+                </div>
+              ))}
+            </div>
+            <YandexMap apiKey={YANDEX_API_KEY} />
           </div>
-        </div>
 
-        {overviewLoading ? (
-          <div className="space-y-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-12 rounded-xl animate-pulse"
-                style={{ background: 'rgba(30,50,100,0.3)' }} />
-            ))}
+          {/* RIGHT: 3 stacked panels */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+
+            {/* 02: Org type donut */}
+            <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+              <Corners />
+              <div className="sc-sec-num">02</div>
+              <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Tashkilot turlari</div>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>Sektor tahlili</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+                <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                  <svg width="90" height="90" viewBox="0 0 90 90" style={{ transform: 'rotate(-90deg)' }}>
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="rgba(0,245,255,0.1)" strokeWidth="12" />
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="#00f5ff" strokeWidth="12" strokeDasharray="92.4 219.9" strokeDashoffset="0" style={{ filter: 'drop-shadow(0 0 4px #00f5ff)' }} />
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="#00ff88" strokeWidth="12" strokeDasharray="61.6 219.9" strokeDashoffset="-92.4" style={{ filter: 'drop-shadow(0 0 4px #00ff88)' }} />
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="#ff8c00" strokeWidth="12" strokeDasharray="39.6 219.9" strokeDashoffset="-154" style={{ filter: 'drop-shadow(0 0 4px #ff8c00)' }} />
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="#a78bfa" strokeWidth="12" strokeDasharray="26.4 219.9" strokeDashoffset="-193.6" style={{ filter: 'drop-shadow(0 0 4px #a78bfa)' }} />
+                  </svg>
+                  <div style={{ position: 'absolute', textAlign: 'center' }}>
+                    <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 11, fontWeight: 700, color: '#00f5ff', textShadow: '0 0 8px #00f5ff' }}>{stats?.organizations.total ?? '—'}</div>
+                    <div style={{ fontSize: 9, opacity: 0.5 }}>tashkilot</div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, flex: 1 }}>
+                  {[['#00f5ff', "Ta'lim", '42%'], ['#00ff88', "Sog'liqni s.", '28%'], ['#ff8c00', "Ma'muriy", '18%'], ['#a78bfa', 'Sport/Boshqa', '12%']].map(([c, l, p]) => (
+                    <div key={l} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 5 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <div style={{ width: 7, height: 7, borderRadius: '50%', background: c }} />
+                        <span style={{ color: '#b8d4f0' }}>{l}</span>
+                      </div>
+                      <span style={{ color: c, fontFamily: "'Share Tech Mono',monospace", fontWeight: 700 }}>{p}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* 03: Temp & Humidity gauges */}
+            <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+              <Corners />
+              <div className="sc-sec-num">03</div>
+              <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Sensor Ma'lumotlari</div>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>Harorat & Namlik</div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, textAlign: 'center' }}>
+                {/* Temp arc */}
+                <div>
+                  <svg width="100" height="60" viewBox="0 0 100 60">
+                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="rgba(255,140,0,0.15)" strokeWidth="10" strokeLinecap="round" />
+                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="#ff8c00" strokeWidth="10" strokeLinecap="round"
+                      strokeDasharray="125.6" strokeDashoffset={stats?.last24h.avgTemperature != null ? 125.6 - (stats.last24h.avgTemperature / 50) * 125.6 : 60}
+                      style={{ filter: 'drop-shadow(0 0 6px #ff8c00)' }} />
+                  </svg>
+                  <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 18, fontWeight: 900, color: '#ff8c00', textShadow: '0 0 10px #ff8c00', marginTop: -8 }}>
+                    {stats?.last24h.avgTemperature != null ? `${stats.last24h.avgTemperature}°` : '—'}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#fb923c', opacity: 0.6 }}>Harorat (°C)</div>
+                </div>
+                {/* Humidity arc */}
+                <div>
+                  <svg width="100" height="60" viewBox="0 0 100 60">
+                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="rgba(0,245,255,0.1)" strokeWidth="10" strokeLinecap="round" />
+                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="#00f5ff" strokeWidth="10" strokeLinecap="round"
+                      strokeDasharray="125.6" strokeDashoffset={stats?.last24h.avgHumidity != null ? 125.6 - (stats.last24h.avgHumidity / 100) * 125.6 : 55}
+                      style={{ filter: 'drop-shadow(0 0 4px #00f5ff)' }} />
+                  </svg>
+                  <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 18, fontWeight: 900, color: '#00f5ff', textShadow: '0 0 10px #00f5ff', marginTop: -8 }}>
+                    {stats?.last24h.avgHumidity != null ? `${stats.last24h.avgHumidity}%` : '—'}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#7dd3fc', opacity: 0.6 }}>Namlik (%)</div>
+                </div>
+              </div>
+            </div>
+
+            {/* 04: Top orgs */}
+            <div className="sc-panel" style={{ padding: 12, position: 'relative', flex: 1 }}>
+              <Corners />
+              <div className="sc-sec-num">04</div>
+              <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Top tashkilotlar</div>
+              <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>Sensor qamrovi</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: 11 }}>
+                {topOrgs.length === 0 ? (
+                  overview.slice(0, 5).map((o, i) => (
+                    <div key={o.id}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b8d4f0', marginBottom: 2 }}>
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>{o.name}</span>
+                        <span style={{ fontFamily: "'Share Tech Mono',monospace" }}>—</span>
+                      </div>
+                      <HBar pct={80 - i * 8} />
+                    </div>
+                  ))
+                ) : topOrgs.map(o => (
+                  <div key={o.name}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', color: '#b8d4f0', marginBottom: 2 }}>
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>{o.name}</span>
+                      <span style={{ fontFamily: "'Share Tech Mono',monospace", color: o.pct < 80 ? '#ff8c00' : '#00f5ff' }}>{o.pct}%</span>
+                    </div>
+                    <HBar pct={o.pct} color={o.pct < 80 ? 'linear-gradient(90deg,#ff3366,#ff8c00)' : undefined} />
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-        ) : overview.length === 0 ? (
-          <p className="text-blue-300/40 text-sm text-center py-8">Tashkilot ma'lumotlari yo'q</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-blue-300/50 text-xs uppercase tracking-wider border-b"
-                  style={{ borderColor: 'rgba(59,130,246,0.15)' }}>
-                  <th className="text-left py-2 pr-4 font-medium">Tashkilot</th>
-                  <th className="text-center py-2 px-2 font-medium">Binolar</th>
-                  <th className="text-center py-2 px-2 font-medium">Sensorlar</th>
-                  <th className="text-center py-2 px-2 font-medium">Online</th>
-                  <th className="text-right py-2 pl-2 font-medium">Holat</th>
-                </tr>
-              </thead>
-              <tbody>
-                {overview.map(o => (
-                  <tr key={o.id}
-                    className="border-b transition-colors"
-                    style={{ borderColor: 'rgba(59,130,246,0.08)' }}>
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-2">
-                        <span className="text-base">{orgIcon(o.type?.icon)}</span>
-                        <div>
-                          <p className="text-white font-medium truncate max-w-[180px]">{o.name}</p>
-                          {o.type?.name && (
-                            <p className="text-xs" style={{ color: o.type.color ?? '#93c5fd' }}>
-                              {o.type.name}
-                            </p>
-                          )}
+        </main>
+
+        {/* ══ MIDDLE ROW ══ */}
+        <section style={{ padding: '8px 16px 0', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 260px', gap: 8 }}>
+
+          {/* 05: Live sensor readings */}
+          <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+            <Corners />
+            <div className="sc-sec-num">05</div>
+            <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Real vaqt</div>
+            <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>
+              Sensor ma'lumotlari
+              <span className="sc-pulse" style={{ marginLeft: 8, verticalAlign: 'middle' }} />
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 5, fontSize: 11 }}>
+              {liveSensors.length === 0 ? (
+                <div style={{ color: '#7dd3fc', opacity: 0.4, padding: '8px 0' }}>Sensorlar yuklanmoqda...</div>
+              ) : liveSensors.slice(0, 6).map(s => (
+                <div key={s.id} style={{
+                  background: s.isOnline ? 'rgba(0,255,136,0.05)' : 'rgba(255,51,102,0.05)',
+                  border: `1px solid ${s.isOnline ? 'rgba(0,255,136,0.18)' : 'rgba(255,51,102,0.18)'}`,
+                  borderRadius: 3, padding: '5px 8px',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 3 }}>
+                    <span style={{
+                      fontFamily: "'Share Tech Mono',monospace", fontSize: 10,
+                      color: s.isOnline ? '#00ff88' : '#ff3366',
+                      overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 100,
+                    }} title={s.serialNumber}>{s.serialNumber}</span>
+                    <span style={{
+                      fontSize: 9, padding: '1px 5px', borderRadius: 2,
+                      background: s.isOnline ? 'rgba(0,255,136,0.15)' : 'rgba(255,51,102,0.15)',
+                      color: s.isOnline ? '#00ff88' : '#ff3366',
+                    }}>{s.isOnline ? 'ONLINE' : 'OFFLINE'}</span>
+                  </div>
+                  <div style={{ display: 'flex', gap: 10 }}>
+                    <span style={{ color: '#fb923c' }}>
+                      🌡 {s.latestTemp != null ? <b style={{ fontFamily: "'Share Tech Mono',monospace" }}>{s.latestTemp}°C</b> : <span style={{ opacity: 0.4 }}>—</span>}
+                    </span>
+                    <span style={{ color: '#7dd3fc' }}>
+                      💧 {s.latestHumidity != null ? <b style={{ fontFamily: "'Share Tech Mono',monospace" }}>{s.latestHumidity}%</b> : <span style={{ opacity: 0.4 }}>—</span>}
+                    </span>
+                  </div>
+                  {s.roomName && (
+                    <div style={{ fontSize: 10, color: '#7dd3fc', opacity: 0.45, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {s.roomName}{s.buildingName ? ` · ${s.buildingName}` : ''}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* 06: Sensor activity chart (real data) */}
+          <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+            <Corners />
+            <div className="sc-sec-num">06</div>
+            <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Soatlik dinamika</div>
+            <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>Datchik faolligi</div>
+            {chart.length > 0 ? (
+              <>
+                <ResponsiveContainer width="100%" height={80}>
+                  <AreaChart data={chart.slice(-12)} margin={{ top: 4, right: 0, left: -30, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="actGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#00f5ff" stopOpacity={0.35} />
+                        <stop offset="95%" stopColor="#00f5ff" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <XAxis dataKey="Hour" tick={{ fill: 'rgba(0,245,255,0.4)', fontSize: 9 }} axisLine={false} tickLine={false} interval={2} />
+                    <YAxis tick={false} axisLine={false} tickLine={false} />
+                    <Tooltip content={<ChartTooltip />} />
+                    <Area type="monotone" dataKey="Count" stroke="#00f5ff" strokeWidth={1.5} fill="url(#actGrad)" dot={false} />
+                  </AreaChart>
+                </ResponsiveContainer>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 4 }}>
+                  <span style={{ color: '#7dd3fc', opacity: 0.6 }}>Eng faol: <span className="glow-cyan" style={{ fontWeight: 700 }}>10:00–12:00</span></span>
+                  <span style={{ color: '#7dd3fc', opacity: 0.6 }}>Faollik: <span className="glow-green" style={{ fontWeight: 700 }}>↑</span></span>
+                </div>
+              </>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height: 64, paddingInline: 4 }}>
+                {[55,70,60,80,65,90,85,95,88,100,92,87,75,82,68,73,58,45,40].map((h, i) => (
+                  <div key={i} className="sc-mini-bar" style={{
+                    height: `${h}%`,
+                    animationDelay: `${i * 0.05}s`,
+                    flex: 1,
+                    width: 'auto',
+                  }} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 07: Recent alerts */}
+          <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+            <Corners />
+            <div className="sc-sec-num">07</div>
+            <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Tizim xabarlari</div>
+            <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>So'nggi hodisalar</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 11 }}>
+              {recentAlerts.length === 0 ? (
+                <div style={{ color: '#7dd3fc', opacity: 0.4, fontSize: 12, padding: '8px 0' }}>Faol ogohlantirishlar yo'q</div>
+              ) : recentAlerts.slice(0, 4).map(a => {
+                const isCrit = a.severity === 'critical'
+                const borderColor = isCrit ? '#ff3366' : '#ff8c00'
+                const bg = isCrit ? 'rgba(255,51,102,0.08)' : 'rgba(255,140,0,0.08)'
+                return (
+                  <div key={a.id} style={{ background: bg, borderLeft: `2px solid ${borderColor}`, padding: '5px 8px', borderRadius: 2 }}>
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                      <span className={isCrit ? 'sc-blink' : ''} style={{ color: borderColor, flexShrink: 0 }}>{isCrit ? '⚠' : '⚡'}</span>
+                      <div>
+                        <div style={{ color: isCrit ? '#ff8888' : '#ffaa44' }}>{a.message}</div>
+                        <div style={{ color: '#7dd3fc', opacity: 0.55 }}>{a.sensorName} — {a.buildingName}</div>
+                        <div style={{ color: '#7dd3fc', opacity: 0.35, fontSize: 10 }}>
+                          {new Date(a.createdAt).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })} bugun
                         </div>
                       </div>
-                    </td>
-                    <td className="text-center py-3 px-2 text-blue-200">{o.buildingsCount}</td>
-                    <td className="text-center py-3 px-2 text-blue-200">{o.totalSensors}</td>
-                    <td className="text-center py-3 px-2">
-                      <span className="text-green-400 font-semibold">{o.onlineSensors}</span>
-                      {o.offlineSensors > 0 && (
-                        <span className="text-red-400 text-xs ml-1">/ {o.offlineSensors} off</span>
-                      )}
-                    </td>
-                    <td className="text-right py-3 pl-2">
-                      <span className="px-2.5 py-1 rounded-full text-xs font-medium"
-                        style={{
-                          background: `${STATUS_COLOR[o.status]}18`,
-                          color: STATUS_COLOR[o.status],
-                          border: `1px solid ${STATUS_COLOR[o.status]}33`
-                        }}>
-                        {STATUS_LABEL[o.status] ?? o.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
-        )}
+
+          {/* 08: System status */}
+          <div className="sc-panel" style={{ padding: 12, position: 'relative' }}>
+            <Corners />
+            <div className="sc-sec-num">08</div>
+            <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>Tizim holati</div>
+            <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc', marginBottom: 8 }}>SmartRegion Status</div>
+            {/* Circular gauge */}
+            <div style={{ textAlign: 'center', position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
+              <svg width="110" height="110" viewBox="0 0 110 110">
+                <circle cx="55" cy="55" r="46" fill="none" stroke="rgba(0,245,255,0.1)" strokeWidth="10" />
+                <circle cx="55" cy="55" r="46" fill="none" stroke="#00f5ff" strokeWidth="10"
+                  strokeDasharray={`${(onlinePct / 100) * 289} 289`}
+                  strokeDashoffset="72"
+                  style={{ transform: 'rotate(-90deg)', transformOrigin: '55px 55px', filter: 'drop-shadow(0 0 6px #00f5ff)' }} />
+                <text x="55" y="50" textAnchor="middle" style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 14, fontWeight: 900, fill: '#00f5ff', filter: 'drop-shadow(0 0 6px #00f5ff)' }}>{onlinePct}%</text>
+                <text x="55" y="65" textAnchor="middle" style={{ fontSize: 9, fill: '#7dd3fc', opacity: 0.6 }}>UPTIME</text>
+              </svg>
+            </div>
+            {/* Mini stats grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginTop: 8, fontSize: 11 }}>
+              {[
+                ['Online', stats?.sensors.online ?? '—', '#00ff88'],
+                ['Offline', stats?.sensors.offline ?? '—', '#ff3366'],
+                ['Kritik', stats?.alerts.critical ?? '—', '#ff8c00'],
+                ['Jami', stats?.sensors.total ?? '—', '#00f5ff'],
+              ].map(([label, val, color]) => (
+                <div key={label} style={{ background: 'rgba(0,245,255,0.05)', border: '1px solid rgba(0,245,255,0.12)', borderRadius: 3, padding: '6px 8px' }}>
+                  <div style={{ color: '#7dd3fc', opacity: 0.55, fontSize: 10 }}>{label}</div>
+                  <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 14, fontWeight: 700, color: color as string }}>{val}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+        </section>
+
+        {/* ══ BOTTOM: 24h Chart ══ */}
+        <section style={{ padding: '8px 16px 16px' }}>
+          <div className="sc-panel" style={{ padding: '12px 16px', position: 'relative' }}>
+            <Corners />
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+              <div>
+                <div style={{ fontSize: 10, letterSpacing: '0.2em', color: '#00f5ff', opacity: 0.7, textTransform: 'uppercase' }}>24 soatlik tahlil</div>
+                <div style={{ fontFamily: "'Orbitron',sans-serif", fontSize: 13, fontWeight: 700, color: '#7dd3fc' }}>Harorat & Namlik Monitoring</div>
+              </div>
+              <div style={{ display: 'flex', gap: 16, fontSize: 11, color: '#7dd3fc', opacity: 0.6 }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 14, height: 2, background: '#ff8c00', display: 'inline-block', borderRadius: 2 }} />Harorat
+                </span>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                  <span style={{ width: 14, height: 2, background: '#00f5ff', display: 'inline-block', borderRadius: 2 }} />Namlik
+                </span>
+              </div>
+            </div>
+            {chart.length > 0 ? (
+              <ResponsiveContainer width="100%" height={130}>
+                <AreaChart data={chart} margin={{ top: 5, right: 5, left: -20, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="tempGradBot" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#ff8c00" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#ff8c00" stopOpacity={0} />
+                    </linearGradient>
+                    <linearGradient id="humGradBot" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00f5ff" stopOpacity={0.35} />
+                      <stop offset="95%" stopColor="#00f5ff" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,245,255,0.08)" />
+                  <XAxis dataKey="Hour" tick={{ fill: 'rgba(0,245,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <YAxis tick={{ fill: 'rgba(0,245,255,0.4)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<ChartTooltip />} />
+                  <Area type="monotone" dataKey="AvgTemp" stroke="#ff8c00" strokeWidth={2} fill="url(#tempGradBot)" dot={false} />
+                  <Area type="monotone" dataKey="AvgHumidity" stroke="#00f5ff" strokeWidth={2} fill="url(#humGradBot)" dot={false} />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : (
+              <div style={{ height: 130, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#7dd3fc', opacity: 0.3, fontSize: 13 }}>
+                Ma'lumot yuklanmoqda...
+              </div>
+            )}
+          </div>
+        </section>
+
       </div>
     </div>
   )
