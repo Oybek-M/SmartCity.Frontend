@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../lib/api'
 import { useAuthStore } from '../store/auth'
-import type { LoginResponse } from '../types'
+import type { LoginResponse, User } from '../types'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -18,7 +18,15 @@ export default function LoginPage() {
     setError('')
     try {
       const { data } = await api.post<LoginResponse>('/auth/login', { email, password })
-      setAuth(data.token, data.user)
+      const user: User = {
+        id: data.userId,
+        name: data.name,
+        email: data.email,
+        role: data.role,
+        orgId: data.orgId ?? undefined,
+        isActive: true,
+      }
+      setAuth(data.token, user)
       navigate('/')
     } catch {
       setError("Email yoki parol noto'g'ri")
