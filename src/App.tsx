@@ -9,10 +9,15 @@ import BuildingsPage from './pages/BuildingsPage'
 import RoomsPage from './pages/RoomsPage'
 import SensorsPage from './pages/SensorsPage'
 import AlertsPage from './pages/AlertsPage'
+import UsersPage from './pages/UsersPage'
+import ArchivePage from './pages/ArchivePage'
+import OrganizationDetailPage from './pages/OrganizationDetailPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
 })
+
+const adminRoles = ['developer', 'superadmin', 'admin']
 
 export default function App() {
   return (
@@ -30,10 +35,27 @@ export default function App() {
           >
             <Route index element={<DashboardPage />} />
             <Route path="organizations" element={<OrganizationsPage />} />
+            <Route path="organizations/:id" element={<OrganizationDetailPage />} />
             <Route path="buildings" element={<BuildingsPage />} />
             <Route path="rooms" element={<RoomsPage />} />
             <Route path="sensors" element={<SensorsPage />} />
             <Route path="alerts" element={<AlertsPage />} />
+            <Route
+              path="users"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <UsersPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="archive"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <ArchivePage />
+                </ProtectedRoute>
+              }
+            />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

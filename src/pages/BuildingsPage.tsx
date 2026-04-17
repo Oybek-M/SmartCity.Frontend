@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import type { Building, Organization } from '../types'
+import type { Building, PagedResult } from '../types'
 import Modal from '../components/Modal'
+import Pagination from '../components/Pagination'
+import { usePermission } from '../hooks/usePermission'
 import { Layers, Plus, Pencil, Trash2, DoorOpen, Activity } from 'lucide-react'
 
 const empty = { orgId: 0, name: '', floors: 1, totalRooms: '', yearBuilt: '' }
@@ -14,37 +16,45 @@ export default function BuildingsPage() {
   const [params] = useSearchParams()
   const orgId = params.get('orgId') ? Number(params.get('orgId')) : undefined
   const orgName = params.get('orgName') ?? undefined
+  const { canCreate, canDelete } = usePermission()
 
+  const [page, setPage] = useState(1)
   const [modal, setModal] = useState<'create' | 'edit' | 'delete' | null>(null)
   const [selected, setSelected] = useState<Building | null>(null)
   const [form, setForm] = useState({ ...empty, orgId: orgId ?? 0 })
+  const [error, setError] = useState<string | null>(null)
 
-  const { data: buildings = [], isLoading } = useQuery({
-    queryKey: ['buildings', orgId],
-    queryFn: () => api.get<Building[]>('/buildings', { params: orgId ? { orgId } : {} }).then(r => r.data),
+  const { data, isLoading } = useQuery({
+    queryKey: ['buildings', orgId, page],
+    queryFn: () => api.get<PagedResult<Building>>('/buildings', { params: { page, pageSize: 20, activeOnly: true, ...(orgId ? { orgId } : {}) } }).then(r => r.data),
   })
+  const buildings = data?.items ?? []
 
-  const { data: orgs = [] } = useQuery({
-    queryKey: ['organizations'],
-    queryFn: () => api.get<Organization[]>('/organizations').then(r => r.data),
+  const { data: orgsData } = useQuery({
+    queryKey: ['organizations-lookup'],
+    queryFn: () => api.get<Array<{ id: number; name: string }>>('/organizations/lookup').then(r => r.data),
     enabled: !orgId,
   })
+  const orgs: Array<{ id: number; name: string }> = orgsData ?? []
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['buildings'] })
 
   const createMut = useMutation({
     mutationFn: (d: typeof form) => api.post('/buildings', { ...d, floors: Number(d.floors), totalRooms: d.totalRooms ? Number(d.totalRooms) : null, yearBuilt: d.yearBuilt ? Number(d.yearBuilt) : null }),
-    onSuccess: () => { invalidate(); setModal(null) },
+    onSuccess: () => { invalidate(); setModal(null); setError(null) },
+    onError: () => setError("Bino yaratishda xatolik yuz berdi"),
   })
 
   const editMut = useMutation({
     mutationFn: (d: typeof form) => api.put(`/buildings/${selected!.id}`, { name: d.name, floors: Number(d.floors), totalRooms: d.totalRooms ? Number(d.totalRooms) : null, yearBuilt: d.yearBuilt ? Number(d.yearBuilt) : null }),
-    onSuccess: () => { invalidate(); setModal(null) },
+    onSuccess: () => { invalidate(); setModal(null); setError(null) },
+    onError: () => setError("Binoni tahrirlashda xatolik yuz berdi"),
   })
 
   const deleteMut = useMutation({
     mutationFn: () => api.delete(`/buildings/${selected!.id}`),
-    onSuccess: () => { invalidate(); setModal(null) },
+    onSuccess: () => { invalidate(); setModal(null); setError(null) },
+    onError: () => setError("O'chirishda xatolik yuz berdi. Ruxsat yo'q yoki server xatosi."),
   })
 
   function openCreate() { setForm({ ...empty, orgId: orgId ?? 0 }); setModal('create') }
@@ -70,12 +80,21 @@ export default function BuildingsPage() {
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-2xl font-bold text-white">Binolar</h1>
-          <p className="text-gray-400 text-sm mt-1">{buildings.length} ta bino</p>
+          <p className="text-gray-400 text-sm mt-1">{data?.totalCount ?? 0} ta bino</p>
         </div>
-        <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
-          <Plus size={16} /> Qo'shish
-        </button>
+        {canCreate && (
+          <button onClick={openCreate} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors">
+            <Plus size={16} /> Qo'shish
+          </button>
+        )}
       </div>
+
+      {error && (
+        <div className="mb-4 px-4 py-3 bg-red-900/40 border border-red-700 rounded-lg text-red-400 text-sm flex items-center justify-between">
+          <span>{error}</span>
+          <button onClick={() => setError(null)} className="text-red-400 hover:text-white ml-4">✕</button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -108,20 +127,28 @@ export default function BuildingsPage() {
                   <span className="flex items-center gap-1"><Activity size={12} /> {b.activeSensors}/{b.totalSensors}</span>
                 </div>
               </div>
-              <div className="px-5 pb-4 flex gap-2">
-                <button onClick={e => { e.stopPropagation(); openEdit(b) }}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 transition-colors">
-                  <Pencil size={12} /> Tahrirlash
-                </button>
-                <button onClick={e => { e.stopPropagation(); setSelected(b); setModal('delete') }}
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs bg-red-900/40 hover:bg-red-900/70 rounded-lg text-red-400 transition-colors">
-                  <Trash2 size={12} /> O'chirish
-                </button>
-              </div>
+              {(canCreate || canDelete) && (
+                <div className="px-5 pb-4 flex gap-2">
+                  {canCreate && (
+                    <button onClick={e => { e.stopPropagation(); openEdit(b) }}
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs bg-gray-700 hover:bg-gray-600 rounded-lg text-gray-300 transition-colors">
+                      <Pencil size={12} /> Tahrirlash
+                    </button>
+                  )}
+                  {canDelete && (
+                    <button onClick={e => { e.stopPropagation(); setSelected(b); setModal('delete') }}
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs bg-red-900/40 hover:bg-red-900/70 rounded-lg text-red-400 transition-colors">
+                      <Trash2 size={12} /> O'chirish
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
       )}
+
+      <Pagination page={page} totalPages={data?.totalPages ?? 1} onChange={setPage} />
 
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? "Yangi bino" : "Binoni tahrirlash"} onClose={() => setModal(null)}>
