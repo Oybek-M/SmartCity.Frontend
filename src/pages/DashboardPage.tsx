@@ -8,14 +8,12 @@ import {
 
 // ── CSS injected once ──────────────────────────────────────────────────────
 const CSS = `
-  @keyframes scan { 0%{top:0;opacity:1} 100%{top:100%;opacity:0.3} }
   @keyframes pulse-dot { 0%,100%{transform:scale(1);opacity:1} 50%{transform:scale(1.5);opacity:0.6} }
   @keyframes ticker { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
   @keyframes barGrow { from{transform:scaleY(0)} to{transform:scaleY(1)} }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
   @keyframes floatUp { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-4px)} }
-  .sc-scan { position:fixed;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,rgba(0,245,255,0.6),transparent);animation:scan 6s linear infinite;z-index:9999;pointer-events:none; }
-  .sc-pulse { width:8px;height:8px;border-radius:50%;background:#00ff88;box-shadow:0 0 8px #00ff88;animation:pulse-dot 2s ease-in-out infinite;display:inline-block; }
+  .sc-pulse {width:8px;height:8px;border-radius:50%;background:#00ff88;box-shadow:0 0 8px #00ff88;animation:pulse-dot 2s ease-in-out infinite;display:inline-block; }
   .sc-ticker-inner { animation:ticker 30s linear infinite;white-space:nowrap;display:inline-block; }
   .sc-mini-bar { display:inline-block;width:6px;background:linear-gradient(to top,#0080ff,#00f5ff);border-radius:2px 2px 0 0;vertical-align:bottom;margin:0 1px;box-shadow:0 0 4px #00f5ff;animation:barGrow 1s ease-out backwards; }
   .sc-blink { animation:blink 2s ease-in-out infinite; }
@@ -296,7 +294,6 @@ export default function DashboardPage() {
       position: 'relative',
     }}>
       <style>{CSS}</style>
-      <div className="sc-scan" />
 
       {/* Radial bg glow */}
       <div style={{
