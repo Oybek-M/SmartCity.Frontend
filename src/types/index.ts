@@ -95,7 +95,7 @@ export interface Room {
 // Matches SensorDto from backend
 export interface Sensor {
   id: number
-  roomId: number
+  roomId: number | null
   roomName: string | null
   buildingName: string | null
   orgName: string | null
