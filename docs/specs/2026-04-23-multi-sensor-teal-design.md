@@ -12,12 +12,14 @@ SmartCity platformasini bitta sensor turidan (DHT22) to'rtta sensor turiga kenga
 DHT22 (harorat/namlik), tuproq namligi, suv/katyol harorati, gaz/havo sifati.
 Bir vaqtda DashboardPage va Layout ko'rinishini Teal+Amber ranglariga o'tkazish.
 
+**Asosiy prinsip:** IT sohasiga aloqador bo'lmagan odam ham ESP32 qurilmasini o'rnatib ishga tushira olsin — kod o'zgartirish shart emas.
+
 ---
 
 ## Qamrov
 
 **Kiradi:**
-- ESP32 firmware: bitta `smart_sensor.ino` fayl, compile-time `#define SENSOR_TYPE`
+- ESP32 firmware: bitta `smart_sensor.ino` fayl, server-driven sensor type (zero-code o'rnatish)
 - Backend: `SensorType` enum, `SensorReading` kengaytmasi, `AlertThreshold` kengaytmasi, API endpoint yangilanishi
 - Frontend: sensor tip badge/ikonka, dinamik KPI kartalar, rang o'zgarishlari
 - EF Core migration: `AddMultiSensorSupport`
@@ -55,7 +57,7 @@ Mavjud `Temperature?` va `Humidity?` saqlanadi. Yangi nullable ustunlar:
 
 | Ustun | Tip | Sensor | Birlik |
 |---|---|---|---|
-| `Temperature` | decimal? | DHT22, WaterTemp | °C |
+| `Temperature` | decimal? | DHT22 | °C |
 | `Humidity` | decimal? | DHT22 | % |
 | `SoilMoisture` | decimal? | SoilMoisture | % (0–100) |
 | `WaterTemperature` | decimal? | WaterTemp | °C |
@@ -88,17 +90,61 @@ Tarkib:
 
 ## 2. ESP32 Firmware
 
+### 2.0 Zero-code o'rnatish printsipi
+
+Barcha ESP32 larga **aynan bir xil** firmware flashlanadi. Sensor tipi kod orqali emas, **server orqali** boshqariladi.
+
+```
+Dasturchi (bir marta):
+  └── Barcha ESP32 larga smart_sensor.ino flashlaydi
+
+O'rnatuvchi (texnik bo'lmagan):
+  └── ESP32 ni sensor va WiFi ga ulaydi, quvvat beradi
+  └── OLED: "Admin panelda ro'yxatdan o'tkazing" ko'rsatadi
+
+Admin (web paneldan):
+  └── Yangi qurilma avtomatik paydo bo'ladi
+  └── Sensor tipini belgilaydi, xonaga biriktiradi
+
+Qurilma (avtomatik):
+  └── Keyingi token yangilanishida to'g'ri sensor tipida ishlaydi
+  └── Hech qanday qayta flashing yoki kod o'zgarishi kerak emas
+```
+
 ### 2.1 Fayl tuzilmasi
 
 **Bitta fayl:** `firmware/smart_sensor/smart_sensor.ino`  
 (Mavjud `test-connection/esp32/dht22_test/dht22_test.ino` asos sifatida ishlatiladi)
 
-### 2.2 Sensor turi tanlash
+### 2.2 Sensor tipini aniqlash — server-driven
 
-```cpp
-// Flashdan oldin faqat shu qatorni o'zgartiring:
-#define SENSOR_TYPE DHT22
-// Mumkin qiymatlar: DHT22 | SOIL | WATER | GAS | ALL_TEST
+`device-token` endpoint javobi kengaytiriladi:
+
+```json
+// Avval:
+{ "token": "eyJ..." }
+
+// Yangi:
+{ "token": "eyJ...", "sensorType": "Gas" }
+```
+
+**Firmware boot logikasi:**
+
+```
+WiFi → device-token so'rovi
+           |
+    sensorType keldi?
+    |
+    +-- HA  → serverdan kelgan tipda ishlaydi
+    |         (DHT22 / SoilMoisture / WaterTemp / Gas)
+    |
+    +-- YO'Q (yangi, ro'yxatdan o'tmagan qurilma)
+              → Hardware auto-detect:
+                • DHT22   → read() muvaffaqiyatli? (ishonchli)
+                • DS18B20 → oneWire.search() topildi? (ishonchli)
+                • Analog  → aniqlab bo'lmaydi (floating ADC)
+              → Topilgan sensor ma'lumoti yuboriladi
+              → OLED: "Admin panelda sozlang"
 ```
 
 ### 2.3 Taxminiy sensor modellar va ulanish
@@ -110,57 +156,72 @@ Tarkib:
 | Suv harorati | DS18B20 (waterproof) | 1-Wire | GPIO5 |
 | Gaz/havo | MQ-135 | Analog (ADC) | GPIO35 |
 
-> Sensor modellar va pin raqamlari IoT mutaxassisi bilan kelishilgandan keyin o'zgartirilishi mumkin.
+> Sensor modellar va pin raqamlari IoT mutaxassisi bilan kelishilgandan keyin o'zgartirilishi mumkin. Pin raqamlari firmware config blokida markazlashtirilgan — bitta joyda o'zgartirish yetarli.
 
 ### 2.4 Fayl ichki tuzilmasi
 
 ```
 smart_sensor.ino
-├── #define SENSOR_TYPE       ← bitta qator
-├── Config bloki              ← WiFi, URL, secret, pinlar
-├── #include (shartli)        ← SENSOR_TYPE ga qarab kutubxonalar
-├── setup()                   ← WiFi → token → sensor init
-├── loop()                    ← o'qish → OLED → HTTP POST
-├── readDHT22()               → { temperature, humidity }
-├── readSoilMoisture()        → { soilMoisture }
-├── readWaterTemp()           → { waterTemperature }
-├── readGas()                 → { gasLevel }
-└── buildPayload()            ← SENSOR_TYPE ga qarab JSON
++-- Config bloki          <- WiFi, URL, secret, GPIO pinlar
++-- setup()
+|   +-- WiFi ulanish
+|   +-- fetchDeviceConfig()   <- token + sensorType serverdan
+|   +-- initSensor()          <- sensorType ga qarab sensor init
++-- loop()
+|   +-- readSensor()          <- sensorType ga qarab to'g'ri o'qish
+|   +-- showOLED()            <- o'qilgan qiymatlar
+|   +-- postData()            <- HTTP POST
++-- readDHT22()           -> { temperature, humidity }
++-- readSoilMoisture()    -> { soilMoisture }
++-- readWaterTemp()       -> { waterTemperature }
++-- readGas()             -> { gasLevel }
++-- autoDetect()          <- ro'yxatdan o'tmagan qurilmalar uchun
++-- buildPayload()        <- sensorType ga qarab JSON
 ```
 
 ### 2.5 HTTP POST payload formatlari
 
 ```json
-// DHT22
 { "token":"...", "type":"DHT22", "temperature":24.5, "humidity":61.2 }
 
-// SoilMoisture
 { "token":"...", "type":"SoilMoisture", "soilMoisture":43.0 }
 
-// WaterTemp
 { "token":"...", "type":"WaterTemp", "waterTemperature":18.3 }
 
-// Gas
 { "token":"...", "type":"Gas", "gasLevel":412.0 }
-
-// ALL_TEST (barcha sensor bitta ESP32 ga ulangan holat)
-{
-  "token":"...", "type":"ALL_TEST",
-  "temperature":24.5, "humidity":61.2,
-  "soilMoisture":43.0, "waterTemperature":18.3, "gasLevel":412.0
-}
 ```
+
+`type` field server tomonidan berilgan `sensorType` dan olinadi — firmware o'zi belgilaydi.
 
 ### 2.6 Mustahkamlik
 
-- WiFi uzilsa → `WiFi.reconnect()`, keyingi loop da qayta urinish
-- 401 response → token qayta olinadi (`fetchDeviceToken()`)
+- WiFi uzilsa → `WiFi.reconnect()`, keyingi loopda qayta urinish
+- 401 response → token + sensorType qayta olinadi (`fetchDeviceConfig()`)
 - Sensor NaN qaytarsa → OLED xato ko'rsatadi, HTTP yuborilmaydi
 - Token 3 marta olmasa → `ESP.restart()`
+- `sensorType` null → OLED: "Admin panelda sozlang", yuborish to'xtatiladi
 
 ---
 
 ## 3. Backend API
+
+### 3.0 GET /api/sensors/device-token — kengayish (muhim)
+
+Mavjud endpoint javobi kengaytiriladi:
+
+```json
+// Avval:
+{ "token": "eyJ..." }
+
+// Yangi:
+{ "token": "eyJ...", "sensorType": "Gas" }
+```
+
+`sensorType` — `Sensor` entitiydan olinadigan enum string.  
+Sensor hali ro'yxatdan o'tmagan bo'lsa (auto-created, `RoomId = null`) → `sensorType: null` qaytariladi.  
+Firmware `null` holat = "admin panelda sozlash kutilmoqda" deb tushunadi.
+
+---
 
 ### 3.1 POST /api/sensors/data — kengayish
 
@@ -169,7 +230,7 @@ smart_sensor.ino
 ```csharp
 public record SensorDataRequest(
     string Token,
-    string Type,           // "DHT22" | "SoilMoisture" | "WaterTemp" | "Gas" | "ALL_TEST"
+    string? Type,          // "DHT22" | "SoilMoisture" | "WaterTemp" | "Gas"
     decimal? Temperature,
     decimal? Humidity,
     decimal? SoilMoisture,
@@ -178,12 +239,12 @@ public record SensorDataRequest(
 );
 ```
 
-**Backward compatibility:** Eski firmware (`type` field yo'q) → `type` null bo'lsa `DHT22` deb qabul qilinadi.
+**Backward compatibility:** `type` null bo'lsa → `DHT22` deb qabul qilinadi.
 
 ### 3.2 GET /api/sensors — o'zgarish
 
 Response ga `sensorType` string field qo'shiladi.  
-`model` field olib tashlanadi yoki null qaytariladi.
+`model` field olib tashlanadi.
 
 ### 3.3 POST /api/sensors — o'zgarish (admin)
 
@@ -251,14 +312,16 @@ Sensor tipiga qarab threshold formida yangi fieldlar:
 
 1. EF Core migration yozish + apply
 2. `SensorType` enum + entity o'zgarishlari
-3. API endpoint kengaytmasi (`/sensors/data` + `/sensors`)
-4. Alert logikasi yangilanishi
-5. `smart_sensor.ino` firmwareni yozish
-6. Frontend: rang o'zgarishlari (DashboardPage + Layout)
-7. Frontend: SensorsPage sensor tip UI
-8. Frontend: DashboardPage dinamik KPI
-9. Frontend: AlertsPage yangi threshold UI
-10. End-to-end test: ALL_TEST firmware bilan
+3. `device-token` endpoint kengaytmasi (sensorType qo'shish)
+4. `/sensors/data` endpoint kengaytmasi
+5. `/sensors` GET/POST endpoint yangilanishi
+6. Alert logikasi yangilanishi
+7. `smart_sensor.ino` firmwareni yozish (server-driven, zero-code)
+8. Frontend: rang o'zgarishlari (DashboardPage + Layout)
+9. Frontend: SensorsPage sensor tip UI
+10. Frontend: DashboardPage dinamik KPI
+11. Frontend: AlertsPage yangi threshold UI
+12. End-to-end test: real ESP32 + server-driven sensor type
 
 ---
 
@@ -267,4 +330,3 @@ Sensor tipiga qarab threshold formida yangi fieldlar:
 - Tuproq namligi sensori aniq modeli (Capacitive V2.0 taxmin — IoT mutaxassisi tasdiqlaydi)
 - MQ-135 ppm kalibrasiyasi uchun referans qiymatlar
 - DS18B20 bir Wire ga bir nechta ulash kerakmi (multi-drop)?
-- `ALL_TEST` режimi produksionga qoldirilsinmi yoki faqat test uchunmi?
