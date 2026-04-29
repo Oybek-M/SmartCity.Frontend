@@ -8,7 +8,7 @@ import Pagination from '../components/Pagination'
 import { usePermission } from '../hooks/usePermission'
 import { Plus, Pencil, Trash2, Activity, WifiOff, Copy, RefreshCw, Check, Thermometer, Droplets, Clock } from 'lucide-react'
 
-const empty = { roomId: 0, serialNumber: '', model: 'DHT22', locationDesc: '', firmwareVer: '', nvsSecret: '' }
+const empty = { roomId: null as number | null, serialNumber: '', model: 'DHT22', locationDesc: '', firmwareVer: '', nvsSecret: '' }
 
 const POLL_OPTIONS = [
   { label: '2 sek', value: 2000 },
@@ -30,7 +30,7 @@ export default function SensorsPage() {
   const [page, setPage] = useState(1)
   const [modal, setModal] = useState<'create' | 'edit' | 'delete' | 'token' | null>(null)
   const [selected, setSelected] = useState<Sensor | null>(null)
-  const [form, setForm] = useState({ ...empty, roomId: roomId ?? 0 })
+  const [form, setForm] = useState({ ...empty, roomId: roomId ?? null as number | null })
   const [newToken, setNewToken] = useState<string | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
   const [pollInterval, setPollInterval] = useState(5000)
@@ -45,8 +45,7 @@ export default function SensorsPage() {
 
   const { data: roomsData } = useQuery({
     queryKey: ['rooms-lookup'],
-    queryFn: () => api.get<PagedResult<Room>>('/rooms').then(r => r.data?.items ?? []),
-    enabled: !roomId,
+    queryFn: () => api.get<PagedResult<Room>>('/rooms', { params: { pageSize: 200 } }).then(r => r.data?.items ?? []),
   })
   const rooms: Room[] = roomsData ?? []
 
@@ -59,7 +58,7 @@ export default function SensorsPage() {
   })
 
   const editMut = useMutation({
-    mutationFn: (d: typeof form) => api.put(`/sensors/${selected!.id}`, { locationDesc: d.locationDesc || null, firmwareVer: d.firmwareVer || null }),
+    mutationFn: (d: typeof form) => api.put(`/sensors/${selected!.id}`, { roomId: d.roomId || null, locationDesc: d.locationDesc || null, firmwareVer: d.firmwareVer || null }),
     onSuccess: () => { invalidate(); setModal(null); setError(null) },
     onError: () => setError("Sensorni tahrirlashda xatolik yuz berdi"),
   })
@@ -76,7 +75,7 @@ export default function SensorsPage() {
     onError: () => setError("Token yangilashda xatolik yuz berdi"),
   })
 
-  function openCreate() { setForm({ ...empty, roomId: roomId ?? 0 }); setModal('create') }
+  function openCreate() { setForm({ ...empty, roomId: roomId ?? null }); setModal('create') }
   function openEdit(s: Sensor) {
     setSelected(s)
     setForm({ roomId: s.roomId, serialNumber: s.serialNumber, model: s.model ?? 'DHT22', locationDesc: s.locationDesc ?? '', firmwareVer: '', nvsSecret: '' })
@@ -91,7 +90,7 @@ export default function SensorsPage() {
   }
 
   const f = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-    setForm(p => ({ ...p, [k]: k === 'roomId' ? Number(e.target.value) : e.target.value }))
+    setForm(p => ({ ...p, [k]: k === 'roomId' ? (e.target.value ? Number(e.target.value) : null) : e.target.value }))
 
   const isBusy = createMut.isPending || editMut.isPending
   const online = sensors.filter(s => s.isOnline).length
@@ -203,7 +202,11 @@ export default function SensorsPage() {
                     <p className="text-gray-500 text-xs">{s.model ?? '—'}</p>
                   </td>
                   <td className="px-5 py-3">
-                    <p className="text-gray-300 text-sm">{s.roomName ?? '—'}</p>
+                    {s.roomId == null ? (
+                      <span className="inline-flex items-center text-xs bg-yellow-900/40 text-yellow-400 px-2 py-0.5 rounded-full">Biriktirilmagan</span>
+                    ) : (
+                      <p className="text-gray-300 text-sm">{s.roomName ?? '—'}</p>
+                    )}
                     <p className="text-gray-500 text-xs">{s.locationDesc ?? '—'}</p>
                   </td>
                   <td className="px-5 py-3">
@@ -261,8 +264,17 @@ export default function SensorsPage() {
             {modal === 'create' && !roomId && (
               <div>
                 <label className="text-xs text-gray-400 mb-1 block">Xona *</label>
-                <select value={form.roomId} onChange={f('roomId')} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
-                  <option value={0}>— tanlang —</option>
+                <select value={form.roomId ?? ''} onChange={f('roomId')} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+                  <option value="">— tanlang —</option>
+                  {rooms.map(r => <option key={r.id} value={r.id}>{r.building?.name ? `${r.building.name} — ` : ''}{r.name}</option>)}
+                </select>
+              </div>
+            )}
+            {modal === 'edit' && (
+              <div>
+                <label className="text-xs text-gray-400 mb-1 block">Xona</label>
+                <select value={form.roomId ?? ''} onChange={f('roomId')} className="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white">
+                  <option value="">— biriktirilmagan —</option>
                   {rooms.map(r => <option key={r.id} value={r.id}>{r.building?.name ? `${r.building.name} — ` : ''}{r.name}</option>)}
                 </select>
               </div>
