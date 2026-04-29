@@ -32,7 +32,7 @@ export default function Layout() {
     navigate('/login')
   }
 
-  type NavItem = { to: string; label: string; icon: React.ComponentType<{ size?: number }>; end?: boolean }
+  type NavItem = { to: string; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; end?: boolean }
 
   const baseNavItems: NavItem[] = [
     { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },

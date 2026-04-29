@@ -271,10 +271,10 @@ export default function DashboardPage() {
     { name: 'Ulugnor', orgs: 9 },     { name: 'Qo\'rg\'ontepa', orgs: 7 },
   ]
 
-  const barData = chart.slice(-12).map(p => ({
-    ...p,
-    h: Math.round((p.Count / (Math.max(...chart.map(x => x.Count)) || 1)) * 100)
-  }))
+  // const barData = chart.slice(-12).map(p => ({
+  //   ...p,
+  //   h: Math.round((p.Count / (Math.max(...chart.map(x => x.Count)) || 1)) * 100)
+  // }))
 
   const YANDEX_API_KEY = 'your-api-key'
 
