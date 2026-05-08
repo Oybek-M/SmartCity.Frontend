@@ -43,37 +43,38 @@ export default function ArchivePage() {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between mb-6">
+      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-white/60 dark:border-slate-600/40 rounded-2xl px-6 py-4 mb-6 flex items-center justify-between shadow-sm">
         <div>
-          <h1 className="text-2xl font-bold text-white">Arxiv</h1>
-          <p className="text-gray-400 text-sm mt-1">O'chirilgan elementlar</p>
+          <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Arxiv</h1>
+          <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">O'chirilgan elementlar</p>
         </div>
       </div>
 
       <div className="flex gap-2 mb-6 flex-wrap">
         {tabs.map(t => (
           <button key={t.key} onClick={() => { setTab(t.key); setPage(1) }}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${tab === t.key ? 'bg-blue-600 text-white' : 'bg-gray-800 text-gray-400 hover:text-white'}`}>
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-150 ${tab === t.key ? 'text-white' : 'bg-white/80 dark:bg-slate-800/80 backdrop-blur-sm border border-white/70 dark:border-slate-600/50 text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700/80 hover:text-slate-900 dark:hover:text-slate-100'}`}
+            style={tab === t.key ? { background: 'linear-gradient(135deg, #1e3a5f, #2d6a9f)', boxShadow: '0 2px 8px rgba(30,58,95,0.25)' } : undefined}>
             {t.label}
           </button>
         ))}
       </div>
 
       {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="bg-gray-800 rounded-xl h-16 animate-pulse border border-gray-700" />)}</div>
+        <div className="space-y-2">{Array.from({ length: 5 }).map((_, i) => <div key={i} className="bg-white/85 dark:bg-slate-700/85 rounded-2xl h-16 animate-pulse border border-white/70 dark:border-slate-600/50" />)}</div>
       ) : items.length === 0 ? (
-        <div className="text-center py-20 text-gray-500">Arxiv bo'sh</div>
+        <div className="text-center py-20 text-slate-400 dark:text-slate-500">Arxiv bo'sh</div>
       ) : (
         <div className="space-y-2">
           {items.map((item: Record<string, unknown>) => (
-            <div key={item.id as number} className="bg-gray-800 border border-gray-700 rounded-xl px-5 py-4 flex items-center justify-between">
+            <div key={item.id as number} className="bg-white/85 dark:bg-slate-800/85 backdrop-blur-md border border-white/70 dark:border-slate-600/50 rounded-2xl px-5 py-4 flex items-center justify-between shadow-[0_4px_24px_rgba(30,58,95,0.06)] dark:shadow-[0_4px_24px_rgba(0,0,0,0.25)] hover:shadow-[0_8px_32px_rgba(30,58,95,0.10)] hover:-translate-y-0.5 transition-all duration-200">
               <div>
-                <p className="font-medium text-white">{getLabel(item)}</p>
-                <p className="text-xs text-gray-400">{getSubLabel(item)}</p>
-                {typeof item.deleteDate === 'string' && <p className="text-xs text-gray-500 mt-0.5">O'chirilgan: {new Date(item.deleteDate).toLocaleDateString('uz-UZ')}</p>}
+                <p className="font-medium text-slate-800 dark:text-slate-100">{getLabel(item)}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">{getSubLabel(item)}</p>
+                {typeof item.deleteDate === 'string' && <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">O'chirilgan: {new Date(item.deleteDate).toLocaleDateString('uz-UZ')}</p>}
               </div>
               <button onClick={() => restoreMut.mutate(item.id as number)} disabled={restoreMut.isPending}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-green-900/40 hover:bg-green-900/70 rounded-lg text-green-400 transition-colors">
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs bg-green-50/80 hover:bg-green-100 dark:bg-green-900/20 dark:hover:bg-green-900/30 rounded-lg text-green-700 dark:text-green-400 transition-colors">
                 <RotateCcw size={12} /> Tiklash
               </button>
             </div>
