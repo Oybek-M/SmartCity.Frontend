@@ -92,6 +92,8 @@ export interface Room {
   activeSensors: number
 }
 
+export type SensorType = 'DHT22' | 'SoilMoisture' | 'WaterTemp' | 'Gas'
+
 // Matches SensorDto from backend
 export interface Sensor {
   id: number
@@ -101,7 +103,7 @@ export interface Sensor {
   orgName: string | null
   serialNumber: string
   nvsSecret?: string
-  model: string | null
+  sensorType: SensorType
   token: string
   locationDesc: string | null
   isActive: boolean
@@ -113,7 +115,21 @@ export interface Sensor {
   isOnline: boolean
   latestTemp: number | null
   latestHumidity: number | null
+  latestSoilMoisture: number | null
+  latestWaterTemperature: number | null
+  latestGasLevel: number | null
   latestReadingAt: string | null
+}
+
+export interface SensorLatest {
+  sensorId: number
+  sensorType: SensorType
+  temperature: number | null
+  humidity: number | null
+  soilMoisture: number | null
+  waterTemperature: number | null
+  gasLevel: number | null
+  recordedAt: string
 }
 
 export interface Alert {
