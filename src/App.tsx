@@ -12,6 +12,15 @@ import AlertsPage from './pages/AlertsPage'
 import UsersPage from './pages/UsersPage'
 import ArchivePage from './pages/ArchivePage'
 import OrganizationDetailPage from './pages/OrganizationDetailPage'
+import NavSettingsPage from './pages/NavSettingsPage'
+import MapPage from './pages/MapPage'
+import ReportsPage from './pages/ReportsPage'
+import SettingsPlaceholderPage from './pages/SettingsPlaceholderPage'
+import ModulesPage from './pages/ModulesPage'
+import IssiqlikNazoratPage from './pages/IssiqlikNazoratPage'
+import UylarNazoratPage from './pages/UylarNazoratPage'
+import TozaHududPage from './pages/TozaHududPage'
+import ObodonlashtirishPage from './pages/ObodonlashtirishPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -25,6 +34,8 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+
+          {/* ── Module pages (with Layout sidebar) ── */}
           <Route
             path="/"
             element={
@@ -33,13 +44,21 @@ export default function App() {
               </ProtectedRoute>
             }
           >
-            <Route index element={<DashboardPage />} />
-            <Route path="organizations" element={<OrganizationsPage />} />
+            <Route index                  element={<Navigate to="dashboard" replace />} />
+            <Route path="dashboard"      element={<DashboardPage />} />
+            <Route path="modules"        element={<ModulesPage />} />
+            <Route path="map"            element={<MapPage />} />
+            <Route path="organizations"  element={<OrganizationsPage />} />
             <Route path="organizations/:id" element={<OrganizationDetailPage />} />
-            <Route path="buildings" element={<BuildingsPage />} />
-            <Route path="rooms" element={<RoomsPage />} />
-            <Route path="sensors" element={<SensorsPage />} />
-            <Route path="alerts" element={<AlertsPage />} />
+            <Route path="buildings"      element={<BuildingsPage />} />
+            <Route path="rooms"          element={<RoomsPage />} />
+            <Route path="sensors"        element={<SensorsPage />} />
+            <Route path="alerts"         element={<AlertsPage />} />
+            <Route path="reports"        element={<ReportsPage />} />
+            <Route path="issiqlik-nazorati" element={<IssiqlikNazoratPage />} />
+            <Route path="uylar-nazorati"    element={<UylarNazoratPage />} />
+            <Route path="toza-hudud"        element={<TozaHududPage />} />
+            <Route path="obodonlashtirish"  element={<ObodonlashtirishPage />} />
             <Route
               path="users"
               element={
@@ -56,7 +75,24 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="nav-settings"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <NavSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="settings/:section"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <SettingsPlaceholderPage />
+                </ProtectedRoute>
+              }
+            />
           </Route>
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
