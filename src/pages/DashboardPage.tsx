@@ -352,7 +352,7 @@ function SensorReading({ s }: { s: Sensor }) {
 
 // ── Main Dashboard ─────────────────────────────────────────────────────────
 export default function DashboardPage() {
-  const now = useClock()
+  useClock()
 
   const { data: stats } = useQuery({
     queryKey: ['dashboard-stats'],

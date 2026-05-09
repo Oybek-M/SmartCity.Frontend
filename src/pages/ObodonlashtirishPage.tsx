@@ -1,804 +1,516 @@
 import { useState } from 'react'
 import {
-  TreePine, Search, X, Filter, Bot, ChevronRight, MapPin,
-  TrendingUp, AlertTriangle, CheckCircle2, Clock, Camera,
-  Users, BarChart2,
+  TreePine, Bot, Users, AlertTriangle,
+  CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight,
+  DollarSign, Hammer,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
+import ModuleMap from '../components/ModuleMap'
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const PROJECTS = [
-  {
-    id: 1,
-    name: "Navro'z skveri yoritish",
-    type: 'Yoritish',
-    mfy: "Yangiobod MFY",
-    progress: 68,
-    holat: 'jarayonda',
-    start: '12.04.2026',
-    deadline: '29.04.2026',
-    brigades: 3,
-    done: 14, total: 20,
-    cable: 72,
-    photos: 6,
-    contractor: "NurTex LLC",
-    budget: '48M so'm',
-  },
-  {
-    id: 2,
-    name: "Mustaqillik bolalar maydoni",
-    type: "Ko'kalamzorlashtirish",
-    mfy: "Navbahor MFY",
-    progress: 100,
-    holat: 'yakunlangan',
-    start: '01.04.2026',
-    deadline: '20.04.2026',
-    brigades: 2,
-    done: 12, total: 12,
-    cable: 100,
-    photos: 14,
-    contractor: "YashilQurish",
-    budget: '36M so'm',
-  },
-  {
-    id: 3,
-    name: "Yoshlik xiyoboni daraxt ekish",
-    type: "Ko'kalamzorlashtirish",
-    mfy: "Mustaqillik MFY",
-    progress: 14,
-    holat: 'rejada',
-    start: '10.05.2026',
-    deadline: '05.06.2026',
-    brigades: 1,
-    done: 2, total: 18,
-    cable: 0,
-    photos: 1,
-    contractor: "Yashil Andijon",
-    budget: '62M so'm',
-  },
-  {
-    id: 4,
-    name: "Bobur trotuar ta'miri",
-    type: "Yo'lak ta'miri",
-    mfy: "Yangiobod MFY",
-    progress: 52,
-    holat: 'jarayonda',
-    start: '22.04.2026',
-    deadline: '15.05.2026',
-    brigades: 2,
-    done: 8, total: 16,
-    cable: 50,
-    photos: 5,
-    contractor: "QuruvchiPro",
-    budget: '29M so'm',
-  },
+  { id: 1, nom: "Ko'cha apelsinlari",       tur: 'daraxtlar', holat: 'jarayonda',   progress: 72,  byudjet: '320M',  sarflangan: '231M',  mahal: "Navro'z ko'chasi", muddat: '2025-06-30', masul: 'Karimov A.',  coords: [40.7720, 72.3450] as [number, number] },
+  { id: 2, nom: "Markaziy park ta'miri",    tur: 'park',      holat: 'tugatilgan',  progress: 100, byudjet: '1.2B',  sarflangan: '1.18B', mahal: 'Markaziy park',    muddat: '2025-04-15', masul: 'Yusupov B.',  coords: [40.7683, 72.3523] as [number, number] },
+  { id: 3, nom: 'Mustaqillik xiyoboni',     tur: 'xiyobon',   holat: 'jarayonda',   progress: 44,  byudjet: '580M',  sarflangan: '256M',  mahal: 'Mustaqillik pr.',  muddat: '2025-08-01', masul: 'Holiqov S.',  coords: [40.7730, 72.3600] as [number, number] },
+  { id: 4, nom: 'Yoshlik maydoni',          tur: 'maydon',    holat: 'rejalashgan', progress: 0,   byudjet: '240M',  sarflangan: '0',     mahal: 'Yoshlik mahallasi',muddat: '2025-09-20', masul: "To'rayev N.", coords: [40.7720, 72.3650] as [number, number] },
+  { id: 5, nom: "Bahor gul bog'i",          tur: 'gulzor',    holat: 'jarayonda',   progress: 61,  byudjet: '180M',  sarflangan: '110M',  mahal: 'Bahor MFY',        muddat: '2025-05-31', masul: 'Qodirov R.',  coords: [40.7700, 72.3550] as [number, number] },
+  { id: 6, nom: "Bobur ko'cha apelsinlari", tur: 'daraxtlar', holat: 'kechikish',   progress: 35,  byudjet: '290M',  sarflangan: '102M',  mahal: 'Bobur tumani',     muddat: '2025-05-01', masul: 'Mirzayev J.', coords: [40.7680, 72.3700] as [number, number] },
 ]
 
-const HOLAT_CFG: Record<string, { label: string; color: string; bg: string }> = {
-  jarayonda:  { label: 'Jarayonda',   color: '#2563eb', bg: '#dbeafe' },
-  yakunlangan:{ label: 'Yakunlangan', color: '#16a34a', bg: '#dcfce7' },
-  rejada:     { label: 'Rejada',      color: '#d97706', bg: '#fef3c7' },
-  kechikish:  { label: 'Kechikish',   color: '#dc2626', bg: '#fee2e2' },
+const WEEK_CHART = [12, 18, 9, 24, 31, 20, 27]
+const WEEK_DAYS  = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
+
+const LOGS = [
+  { vaqt: '09:15', loyiha: "Ko'cha apelsinlari",   xabar: '42 ta daraxt ekildi',          tur: 'ok'   },
+  { vaqt: '08:40', loyiha: "Bahor gul bog'i",      xabar: "Sug'orish tizimi o'rnatildi", tur: 'ok'   },
+  { vaqt: '08:10', loyiha: "Bobur ko'cha",         xabar: 'Muddat kechikishi qayd etildi', tur: 'warn' },
+  { vaqt: '07:30', loyiha: 'Mustaqillik xiyoboni',  xabar: 'Beton quyish boshlandi',        tur: 'info' },
+  { vaqt: '07:00', loyiha: 'Markaziy park',         xabar: 'Loyiha rasman topshirildi',     tur: 'ok'   },
+]
+
+const AI_QA = [
+  { q: 'Kechikayotgan loyihalar?', a: "Bobur ko'cha apelsinlari loyihasi 2025-05-01 muddatidan o'tib ketgan (35% bajarilgan). Mas'ul Mirzayev J. bilan bog'lanish zarur." },
+  { q: 'Budjeti eng katta loyiha?', a: "Mustaqillik xiyoboni — 580 mln so'm. Hozircha 44% bajarilgan, 2025-08-01 muddatida yakunlanishi rejalashgan." },
+]
+
+const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
+  jarayonda:   { dot: '#3b82f6', bg: '#eff6ff', text: 'Jarayonda'   },
+  tugatilgan:  { dot: '#22c55e', bg: '#f0fdf4', text: 'Tugatilgan'  },
+  rejalashgan: { dot: '#8b5cf6', bg: '#f5f3ff', text: 'Rejalashgan' },
+  kechikish:   { dot: '#ef4444', bg: '#fef2f2', text: 'Kechikish'   },
 }
-
-const PRIORITY_AREAS = [
-  {
-    name: "Navro'z markaziy skveri",
-    risk: 81, type: 'Yoritish', brigades: 3, color: '#dc2626',
-  },
-  {
-    name: "Mustaqillik MFY bolalar maydoni",
-    risk: 55, type: "Ko'kalamzor", brigades: 2, color: '#d97706',
-  },
-  {
-    name: "Yoshlik xiyoboni",
-    risk: 67, type: "Ko'kalamzorlashtirish", brigades: 1, color: '#7c3aed',
-  },
-]
-
-const FORECASTS = [
-  { label: 'Ustuvor hudud', pct: 81, desc: "Navro'z skveri 15 kun kechikish xavfida, resurs oshirish kerak", color: '#dc2626' },
-  { label: 'Kechikish xavfi', pct: 58, desc: "7 loyiha deadline o'tishi ehtimoli yuqori", color: '#d97706' },
-  { label: 'Budjet bosimi', pct: 44, desc: "3 loyiha qayta hisob-kitobga muhtoj", color: '#2563eb' },
-  { label: "Ko'kalamzor +21%", pct: 89, desc: "Ko'kalamzorlashtirish dasturi bajarilsa shaharda yashillik 21% oshadi", color: '#16a34a' },
-  { label: 'Pudratchi yuklamasi', pct: 67, desc: "19 pudratchi dan 12 tasi maksimal yuklamada", color: '#7c3aed' },
-]
-
-const AUDIT_LOGS = [
-  { time: '09:18', text: "Navro'z skveri: 3-brigada 14-ustun o'rnatdi, foto yuklandi", tag: 'Foto' },
-  { time: '08:41', text: "Yoshlik xiyoboni: loyiha boshlanish sanasi 10.05 ga belgilandi", tag: 'Yangi' },
-  { time: '07:56', text: "Bobur trotuar: material yetkazib berish kechikdi — xavf bayrog'i", tag: 'Xavf' },
-]
-
-const DAYS    = ['Dush', 'Sesh', 'Chor', 'Pays', 'Juma', 'Shan', 'Yak']
-const PROGRESS = [44, 52, 61, 68, 64, 70, 68]
-
-const MAP_MARKERS = [
-  { x: 32, y: 45, name: "Navro'z skveri",         holat: 'jarayonda',   pct: 68 },
-  { x: 60, y: 58, name: "Mustaqillik maydoni",     holat: 'yakunlangan', pct: 100 },
-  { x: 70, y: 28, name: "Yoshlik xiyoboni",        holat: 'rejada',      pct: 14 },
-]
-
-const inputCls = 'bg-white dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-400 focus:ring-1 focus:ring-blue-400/30'
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function ObodonlashtirishPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
-  const [selectedId, setSelectedId]     = useState<number | null>(1)
-  const [search, setSearch]             = useState('')
-  const [typeFilter, setTypeFilter]     = useState('')
-  const [holatFilter, setHolatFilter]   = useState('')
-  const [showForecast, setShowForecast] = useState(false)
-  const [aiQuery, setAiQuery]           = useState('')
-  const [aiAnswer, setAiAnswer]         = useState('')
+  const [selectedId, setSelectedId]   = useState<number | null>(null)
+  const [activeLayer, setActiveLayer] = useState('loyihalar')
+  const [aiInput, setAiInput]         = useState('')
+  const [aiChat, setAiChat]           = useState<{ q: string; a: string }[]>(AI_QA)
+  const [filterHolat, setFilterHolat] = useState('barchasi')
 
-  const textPrimary   = dark ? '#e2e8f0' : '#1e3a5f'
-  const textSecondary = dark ? '#94a3b8' : '#64748b'
-  const cardBg        = dark ? 'rgba(18,30,50,0.88)' : 'rgba(255,255,255,0.93)'
-  const borderColor   = dark ? 'rgba(100,140,200,0.14)' : 'rgba(219,234,254,0.85)'
+  const markers = PROJECTS.map(p => ({
+    id: p.id,
+    coords: p.coords,
+    color: HOLAT_CLR[p.holat].dot,
+    label: `${p.nom} ${p.progress}%`,
+    balloonContent: `${p.nom} — ${p.progress}%`,
+  }))
 
-  const selected = PROJECTS.find(p => p.id === selectedId)
+  const card    = dark ? 'bg-slate-800/80 border-slate-600/40' : 'bg-white/90 border-white/60'
+  const txt     = dark ? 'text-slate-100' : 'text-slate-800'
+  const sub     = dark ? 'text-slate-400' : 'text-slate-500'
+  const divider = dark ? 'border-slate-700/60' : 'border-slate-200/70'
 
-  const filtered = PROJECTS.filter(p => {
-    if (holatFilter && p.holat !== holatFilter) return false
-    if (typeFilter && p.type !== typeFilter) return false
-    if (search && !p.name.toLowerCase().includes(search.toLowerCase())) return false
-    return true
-  })
+  const selectedProject = PROJECTS.find(p => p.id === selectedId) ?? null
 
-  const handleAiAsk = () => {
-    if (!aiQuery.trim()) return
-    setAiAnswer(`"${aiQuery}" savoli bo'yicha: eng ustuvor loyiha — Navro'z skveri yoritish (81% risk, 15 kun kechikish xavfi). Resurs va brigada ko'paytirish tavsiya etiladi.`)
-    setAiQuery('')
+  const filteredProjects = filterHolat === 'barchasi'
+    ? PROJECTS
+    : PROJECTS.filter(p => p.holat === filterHolat)
+
+  function sendAi() {
+    if (!aiInput.trim()) return
+    setAiChat(c => [...c, { q: aiInput, a: 'Tahlil qilinmoqda... Demo rejimida javob mavjud emas.' }])
+    setAiInput('')
   }
 
+  const LAYERS = [
+    { key: 'loyihalar', label: 'Faol loyihalar',  color: '#3b82f6' },
+    { key: 'daraxtlar', label: 'Daraxtlar',        color: '#22c55e' },
+    { key: 'parklar',   label: 'Parklar',           color: '#16a34a' },
+    { key: 'maydonlar', label: 'Maydonlar',         color: '#8b5cf6' },
+    { key: 'byudjet',   label: 'Byudjet zichligi',  color: '#f59e0b' },
+    { key: 'muddat',    label: 'Muddat xavfi',      color: '#ef4444' },
+  ]
+
+  const maxChart = Math.max(...WEEK_CHART)
+
+  const kpiData = [
+    { label: 'Jami loyiha', val: '47', icon: TreePine, color: '#3b82f6', bg: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff' },
+    { label: 'Jarayonda',   val: '18', icon: Hammer,   color: '#f59e0b', bg: dark ? 'rgba(245,158,11,0.15)' : '#fffbeb' },
+    { label: 'Tugatilgan',  val: '21', icon: CheckCircle2, color: '#22c55e', bg: dark ? 'rgba(34,197,94,0.12)' : '#f0fdf4' },
+    { label: 'Kechikish',   val: '8',  icon: AlertTriangle, color: '#ef4444', bg: dark ? 'rgba(239,68,68,0.15)' : '#fef2f2' },
+  ]
+
   return (
-    <div className="p-6 space-y-5">
+    <div className={`flex flex-col h-full overflow-hidden ${dark ? 'bg-slate-900/60' : 'bg-slate-50/80'}`}>
 
-      {/* ── Header ── */}
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-white/60 dark:border-slate-600/40 rounded-2xl px-6 py-4 flex items-center justify-between shadow-sm">
-        <div className="flex items-center gap-3">
-          <div style={{
-            width: 40, height: 40, borderRadius: 11,
-            background: dark ? 'rgba(5,150,105,0.18)' : '#d1fae5',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <TreePine size={20} strokeWidth={1.8} style={{ color: '#059669' }} />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">Obodonlashtirish</h1>
-            <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
-              Ko'kalamzorlashtirish, yoritish va yo'lak ta'miri loyihalari
-            </p>
-          </div>
+      {/* ── Top filter bar ── */}
+      <div className={`mx-4 mt-4 mb-2 backdrop-blur-md border rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-2 shadow-sm ${card}`}>
+        <div className="flex items-center gap-1.5 mr-2">
+          <TreePine size={16} className="text-blue-600" />
+          <span className={`font-semibold text-sm ${txt}`}>Obodonlashtirish</span>
         </div>
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: 7,
-          padding: '7px 14px', borderRadius: 10,
-          background: dark ? 'rgba(220,38,38,0.15)' : '#fee2e2',
-          border: '1px solid rgba(220,38,38,0.3)',
-        }}>
-          <AlertTriangle size={16} style={{ color: '#dc2626' }} />
-          <span style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>25 kechikayotgan</span>
-        </div>
-      </div>
+        <div className={`w-px h-5 ${dark ? 'bg-slate-600' : 'bg-slate-200'}`} />
 
-      {/* ── Filters ── */}
-      <div className="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-white/60 dark:border-slate-600/40 rounded-2xl px-4 py-3 shadow-sm">
-        <div className="flex flex-wrap items-center gap-3">
-          <Filter size={14} style={{ color: textSecondary }} />
-          <select className={inputCls}>
-            <option>Viloyat: Andijon</option>
-            <option>Namangan</option>
-          </select>
-          <select className={inputCls}>
-            <option>Tuman: Andijon</option>
-            <option>Asaka</option>
-          </select>
-          <select className={inputCls}>
-            <option>MFY: Barchasi</option>
-            <option>Yangiobod</option>
-            <option>Navbahor</option>
-            <option>Mustaqillik</option>
-          </select>
-          <select className={inputCls} value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-            <option value="">Loyiha turi: Barchasi</option>
-            <option value="Ko'kalamzorlashtirish">Ko'kalamzorlashtirish</option>
-            <option value="Yoritish">Yoritish</option>
-            <option value="Yo'lak ta'miri">Yo'lak ta'miri</option>
-          </select>
-          <select className={inputCls} value={holatFilter} onChange={e => setHolatFilter(e.target.value)}>
-            <option value="">Status: Hammasi</option>
-            <option value="rejada">Rejada</option>
-            <option value="jarayonda">Jarayonda</option>
-            <option value="yakunlangan">Yakunlangan</option>
-            <option value="kechikish">Kechikish</option>
-          </select>
-          <div className="relative flex-1 min-w-[150px]">
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Loyiha qidirish..."
-              className={`${inputCls} w-full pl-9 ${search ? 'pr-8' : 'pr-3'}`}
-            />
-            {search && (
-              <button onClick={() => setSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-          <div className="flex gap-2 ml-auto">
-            {[
-              { label: "Topshiriq yuborish", color: '#2563eb', bg: '#dbeafe' },
-              { label: 'Foto progress',      color: '#16a34a', bg: '#dcfce7' },
-              { label: 'Bashorat',           color: '#7c3aed', bg: '#ede9fe', onClick: () => setShowForecast(true) },
-            ].map(btn => (
-              <button
-                key={btn.label}
-                onClick={btn.onClick}
-                style={{
-                  padding: '6px 12px', borderRadius: 8, border: `1px solid ${btn.color}44`,
-                  background: dark ? `${btn.color}22` : btn.bg,
-                  color: btn.color, fontSize: 12, fontWeight: 600, cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {btn.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Stats ── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
-          { label: 'Jami loyihalar', value: '218', sub: '+12 yangi',        color: '#059669', bg: dark ? 'rgba(5,150,105,0.15)' : '#d1fae5', Icon: TreePine },
-          { label: 'Faol ishlar',    value: '67',  sub: '29%',              color: '#2563eb', bg: dark ? 'rgba(37,99,235,0.15)' : '#dbeafe', Icon: BarChart2 },
-          { label: 'Yakunlangan',    value: '126', sub: 'Bugun 4 ta',       color: '#16a34a', bg: dark ? 'rgba(22,163,74,0.15)' : '#dcfce7', Icon: CheckCircle2 },
-          { label: 'Kechikayotgan',  value: '25',  sub: '7 yuqori risk',    color: '#dc2626', bg: dark ? 'rgba(220,38,38,0.15)' : '#fee2e2', Icon: AlertTriangle },
-        ].map(c => (
-          <div key={c.label} style={{
-            background: cardBg, border: `1px solid ${borderColor}`,
-            borderRadius: 14, padding: '16px 18px',
-            boxShadow: '0 2px 12px rgba(30,58,95,0.07)',
-          }}>
-            <div style={{
-              width: 36, height: 36, borderRadius: 9, background: c.bg,
-              display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 10,
-            }}>
-              <c.Icon size={18} strokeWidth={1.8} style={{ color: c.color }} />
-            </div>
-            <p style={{ fontSize: 22, fontWeight: 800, color: c.color, margin: 0 }}>{c.value}</p>
-            <p style={{ fontSize: 11.5, color: textPrimary, fontWeight: 600, margin: '2px 0' }}>{c.label}</p>
-            <p style={{ fontSize: 11, color: textSecondary, margin: 0 }}>{c.sub}</p>
-          </div>
+          { label: 'Viloyat', val: 'Andijon' },
+          { label: 'Tuman', val: 'Barchasi' },
+          { label: 'Yil', val: '2025' },
+        ].map(f => (
+          <select key={f.label}
+            className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-700 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-700'} focus:outline-none`}
+          >
+            <option>{f.label}: {f.val}</option>
+          </select>
         ))}
-      </div>
 
-      {/* ── Priority areas + Map ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-
-        {/* Priority areas */}
-        <div style={{
-          gridColumn: 'span 2',
-          background: cardBg, border: `1px solid ${borderColor}`,
-          borderRadius: 14, padding: 18,
-        }}>
-          <div className="flex items-center gap-2 mb-1">
-            <AlertTriangle size={15} style={{ color: '#dc2626' }} />
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: textPrimary }}>Ustuvor hududlar</span>
-          </div>
-          <p style={{ fontSize: 11, color: textSecondary, marginBottom: 14 }}>
-            6 ta loyiha material kutmoqda · 3 ta qayta hisob-kitobda
-          </p>
-          <div className="space-y-3">
-            {PRIORITY_AREAS.map((a, i) => (
-              <div key={i} style={{
-                padding: '11px 13px', borderRadius: 10,
-                background: dark ? `${a.color}10` : `${a.color}08`,
-                border: `1px solid ${a.color}25`,
-              }}>
-                <div className="flex items-start justify-between mb-2">
-                  <div>
-                    <p style={{ fontSize: 12.5, fontWeight: 700, color: textPrimary, margin: '0 0 2px' }}>{a.name}</p>
-                    <p style={{ fontSize: 11, color: textSecondary, margin: 0 }}>{a.type} · {a.brigades} brigada</p>
-                  </div>
-                  <span style={{
-                    fontSize: 12, fontWeight: 800, padding: '2px 9px', borderRadius: 20,
-                    background: `${a.color}18`, color: a.color, flexShrink: 0, marginLeft: 8,
-                  }}>{a.risk}%</span>
-                </div>
-                <div style={{ height: 4, borderRadius: 4, background: dark ? 'rgba(255,255,255,0.08)' : '#f1f5f9' }}>
-                  <div style={{ height: '100%', width: `${a.risk}%`, borderRadius: 4, background: a.color, transition: 'width 0.8s' }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Map */}
-        <div style={{
-          gridColumn: 'span 3',
-          background: cardBg, border: `1px solid ${borderColor}`,
-          borderRadius: 14, padding: 16,
-        }}>
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <MapPin size={15} style={{ color: '#059669' }} />
-              <span style={{ fontSize: 13.5, fontWeight: 700, color: textPrimary }}>Loyihalar xaritasi</span>
-            </div>
-            <div className="flex gap-3 text-xs" style={{ color: textSecondary }}>
-              {Object.entries(HOLAT_CFG).slice(0,3).map(([k, v]) => (
-                <span key={k} className="flex items-center gap-1">
-                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: v.color, display: 'inline-block' }} />
-                  {v.label}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div style={{
-            height: 220, borderRadius: 10, position: 'relative', overflow: 'hidden',
-            background: dark
-              ? 'linear-gradient(135deg, #0d1a10 0%, #102018 50%, #0c1a10 100%)'
-              : 'linear-gradient(135deg, #e8f5e9 0%, #dcedc8 50%, #e8f5e9 100%)',
-          }}>
-            {/* Grid */}
-            <svg style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0.1 }}>
-              {Array.from({ length: 7 }, (_, i) => (
-                <line key={`h${i}`} x1="0" y1={`${(i+1)*14}%`} x2="100%" y2={`${(i+1)*14}%`} stroke="#059669" strokeWidth="0.5" />
-              ))}
-              {Array.from({ length: 10 }, (_, i) => (
-                <line key={`v${i}`} x1={`${(i+1)*9}%`} y1="0" x2={`${(i+1)*9}%`} y2="100%" stroke="#059669" strokeWidth="0.5" />
-              ))}
-            </svg>
-            {/* Park blobs */}
-            <div style={{ position: 'absolute', left: '20%', top: '35%', width: '28%', height: '30%', background: 'rgba(5,150,105,0.12)', borderRadius: 8, border: '1px solid rgba(5,150,105,0.2)' }} />
-            <div style={{ position: 'absolute', left: '55%', top: '48%', width: '32%', height: '28%', background: 'rgba(22,163,74,0.10)', borderRadius: 8, border: '1px solid rgba(22,163,74,0.15)' }} />
-            {/* Streets */}
-            <div style={{ position: 'absolute', top: '35%', left: '5%', width: '90%', height: 2, background: dark ? 'rgba(74,222,128,0.1)' : 'rgba(5,150,105,0.12)', borderRadius: 1 }} />
-            <div style={{ position: 'absolute', top: '62%', left: '10%', width: '75%', height: 2, background: dark ? 'rgba(74,222,128,0.07)' : 'rgba(5,150,105,0.08)', borderRadius: 1 }} />
-            <div style={{ position: 'absolute', top: '5%', left: '46%', width: 2, height: '90%', background: dark ? 'rgba(74,222,128,0.08)' : 'rgba(5,150,105,0.10)', borderRadius: 1 }} />
-
-            {/* Markers */}
-            {MAP_MARKERS.map((m, i) => {
-              const cfg = HOLAT_CFG[m.holat]
-              const isNew = m.holat === 'rejada'
-              return (
-                <div key={i} style={{
-                  position: 'absolute', left: `${m.x}%`, top: `${m.y}%`,
-                  transform: 'translate(-50%, -50%)',
-                }}>
-                  {isNew && (
-                    <div style={{
-                      position: 'absolute', inset: -8, borderRadius: '50%',
-                      background: 'rgba(217,119,6,0.15)', animation: 'ping 1.2s cubic-bezier(0,0,0.2,1) infinite',
-                    }} />
-                  )}
-                  <div style={{
-                    width: 30, height: 30, borderRadius: '50%',
-                    background: cfg.color, border: '2px solid #fff',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: `0 2px 10px ${cfg.color}55`,
-                    position: 'relative', zIndex: 1,
-                  }}>
-                    <TreePine size={13} color="#fff" strokeWidth={2} />
-                  </div>
-                  <div style={{
-                    position: 'absolute', top: 34, left: '50%', transform: 'translateX(-50%)',
-                    background: dark ? 'rgba(10,22,14,0.95)' : 'rgba(255,255,255,0.95)',
-                    border: `1px solid ${cfg.color}44`, borderRadius: 6, padding: '3px 8px',
-                    fontSize: 9.5, fontWeight: 700, color: cfg.color, whiteSpace: 'nowrap',
-                    boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                  }}>
-                    {m.name} {m.pct}%
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-
-          {/* Summary stats */}
-          <div className="flex gap-4 mt-3 flex-wrap">
-            {[
-              { label: "O'rtacha progress", value: '74%',  color: '#059669', Icon: TrendingUp },
-              { label: 'Faol pudratchi',    value: '19',   color: '#2563eb', Icon: Users },
-              { label: 'Foto checkpoint',   value: '42',   color: '#0891b2', Icon: Camera },
-              { label: 'AI tavsiya',        value: '11',   color: '#7c3aed', Icon: Bot },
-            ].map(s => (
-              <div key={s.label} className="flex items-center gap-1.5">
-                <div style={{
-                  width: 26, height: 26, borderRadius: 7,
-                  background: dark ? `${s.color}22` : `${s.color}18`,
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  <s.Icon size={12} style={{ color: s.color }} />
-                </div>
-                <div>
-                  <p style={{ fontSize: 12.5, fontWeight: 800, color: s.color, margin: 0 }}>{s.value}</p>
-                  <p style={{ fontSize: 10, color: textSecondary, margin: 0 }}>{s.label}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* ── Projects table + Detail ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-
-        {/* Table */}
-        <div style={{
-          gridColumn: 'span 3',
-          background: cardBg, border: `1px solid ${borderColor}`,
-          borderRadius: 14, overflow: 'hidden',
-        }}>
-          <div style={{ padding: '14px 18px', borderBottom: `1px solid ${borderColor}` }}>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: textPrimary }}>
-              Loyihalar ({filtered.length})
-            </span>
-          </div>
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
-              <thead>
-                <tr style={{ background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(30,58,95,0.04)' }}>
-                  {['Loyiha', 'Tur', 'MFY', 'Progress', 'Deadline', 'Status', ''].map(h => (
-                    <th key={h} style={{
-                      padding: '9px 14px', textAlign: 'left', fontSize: 11,
-                      fontWeight: 600, color: textSecondary, whiteSpace: 'nowrap',
-                    }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((p, i) => {
-                  const cfg = HOLAT_CFG[p.holat]
-                  const isSelected = p.id === selectedId
-                  const isLate = p.holat === 'kechikish'
-                  return (
-                    <tr
-                      key={p.id}
-                      onClick={() => setSelectedId(p.id)}
-                      style={{
-                        background: isSelected
-                          ? (dark ? 'rgba(5,150,105,0.12)' : 'rgba(5,150,105,0.06)')
-                          : isLate
-                            ? (dark ? 'rgba(220,38,38,0.06)' : 'rgba(220,38,38,0.03)')
-                            : (i % 2 === 0 ? 'transparent' : (dark ? 'rgba(255,255,255,0.01)' : 'rgba(30,58,95,0.01)')),
-                        cursor: 'pointer',
-                        borderLeft: isSelected ? '3px solid #059669' : '3px solid transparent',
-                      }}
-                    >
-                      <td style={{ padding: '10px 14px', color: textPrimary, fontWeight: 600, maxWidth: 160 }}>
-                        <span style={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {p.name}
-                        </span>
-                      </td>
-                      <td style={{ padding: '10px 14px', color: textSecondary, whiteSpace: 'nowrap' }}>{p.type}</td>
-                      <td style={{ padding: '10px 14px', color: textSecondary, whiteSpace: 'nowrap' }}>{p.mfy}</td>
-                      <td style={{ padding: '10px 14px', minWidth: 110 }}>
-                        <div className="flex items-center gap-2">
-                          <div style={{ flex: 1, height: 5, borderRadius: 3, background: dark ? 'rgba(255,255,255,0.1)' : '#f1f5f9' }}>
-                            <div style={{ height: '100%', width: `${p.progress}%`, borderRadius: 3, background: cfg.color, transition: 'width 0.6s' }} />
-                          </div>
-                          <span style={{ fontSize: 12, fontWeight: 700, color: cfg.color, minWidth: 30 }}>{p.progress}%</span>
-                        </div>
-                      </td>
-                      <td style={{ padding: '10px 14px', color: textSecondary, whiteSpace: 'nowrap', fontSize: 11.5 }}>{p.deadline}</td>
-                      <td style={{ padding: '10px 14px' }}>
-                        <span style={{
-                          fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 20,
-                          background: dark ? `${cfg.color}22` : cfg.bg, color: cfg.color,
-                          whiteSpace: 'nowrap',
-                        }}>{cfg.label}</span>
-                      </td>
-                      <td style={{ padding: '10px 14px' }}>
-                        <ChevronRight size={14} style={{ color: isSelected ? '#059669' : textSecondary }} />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Detail panel */}
-        {selected && (
-          <div style={{
-            gridColumn: 'span 2',
-            background: cardBg, border: `1px solid ${borderColor}`,
-            borderRadius: 14, padding: 18,
-          }}>
-            <div className="flex items-center gap-2 mb-4">
-              <div style={{
-                width: 32, height: 32, borderRadius: 8,
-                background: dark ? 'rgba(5,150,105,0.2)' : '#d1fae5',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <TreePine size={16} style={{ color: '#059669' }} />
-              </div>
-              <div>
-                <p style={{ fontSize: 12.5, fontWeight: 700, color: textPrimary, margin: 0 }}>{selected.name}</p>
-                <p style={{ fontSize: 11, color: textSecondary, margin: 0 }}>{selected.type} · {selected.mfy}</p>
-              </div>
-            </div>
-
-            {/* Dates */}
-            <div className="grid grid-cols-2 gap-2 mb-4">
-              {[
-                { label: 'Boshlanish', value: selected.start },
-                { label: 'Muddat', value: selected.deadline },
-              ].map(item => (
-                <div key={item.label} style={{
-                  padding: '8px 10px', borderRadius: 8,
-                  background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(30,58,95,0.04)',
-                  border: `1px solid ${borderColor}`,
-                }}>
-                  <p style={{ fontSize: 10.5, color: textSecondary, margin: '0 0 2px' }}>{item.label}</p>
-                  <p style={{ fontSize: 12.5, fontWeight: 700, color: textPrimary, margin: 0 }}>{item.value}</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Progress details */}
-            <div className="space-y-2 mb-4">
-              <p style={{ fontSize: 11.5, fontWeight: 600, color: textSecondary }}>Bajarilish holati</p>
-              {[
-                { label: 'Brigada', value: `${selected.brigades} ta`, color: '#7c3aed' },
-                { label: "O'rnatilgan ustun", value: `${selected.done}/${selected.total}`, color: '#2563eb' },
-                { label: 'Kabel ulash', value: `${selected.cable}%`, color: '#059669' },
-                { label: 'Foto checkpoint', value: `${selected.photos} ta`, color: '#0891b2' },
-                { label: 'Pudratchi', value: selected.contractor, color: '#d97706' },
-                { label: 'Budjet', value: selected.budget, color: '#16a34a' },
-              ].map(item => (
-                <div key={item.label} className="flex items-center justify-between">
-                  <span style={{ fontSize: 12, color: textSecondary }}>{item.label}</span>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: item.color }}>{item.value}</span>
-                </div>
-              ))}
-            </div>
-
-            {/* Progress bar */}
-            <div style={{ marginTop: 6 }}>
-              <div className="flex justify-between mb-1">
-                <span style={{ fontSize: 11, color: textSecondary }}>Umumiy progress</span>
-                <span style={{ fontSize: 12, fontWeight: 800, color: HOLAT_CFG[selected.holat].color }}>{selected.progress}%</span>
-              </div>
-              <div style={{ height: 8, borderRadius: 6, background: dark ? 'rgba(255,255,255,0.08)' : '#f1f5f9', overflow: 'hidden' }}>
-                <div style={{
-                  height: '100%', borderRadius: 6,
-                  width: `${selected.progress}%`,
-                  background: `linear-gradient(90deg, ${HOLAT_CFG[selected.holat].color}, ${HOLAT_CFG[selected.holat].color}cc)`,
-                  transition: 'width 0.8s',
-                }} />
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* ── Audit log + Chart ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-        {/* Audit log */}
-        <div style={{ background: cardBg, border: `1px solid ${borderColor}`, borderRadius: 14, overflow: 'hidden' }}>
-          <div style={{ padding: '14px 18px', borderBottom: `1px solid ${borderColor}` }}>
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: textPrimary }}>Faollik jurnali</span>
-          </div>
-          <div style={{ padding: 16 }} className="space-y-2">
-            {AUDIT_LOGS.map((log, i) => {
-              const tagColor = log.tag === 'Xavf' ? '#dc2626' : log.tag === 'Yangi' ? '#2563eb' : '#16a34a'
-              return (
-                <div key={i} style={{
-                  display: 'flex', alignItems: 'flex-start', gap: 10,
-                  padding: '10px 14px', borderRadius: 10,
-                  background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(30,58,95,0.03)',
-                  border: `1px solid ${borderColor}`,
-                }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: '#059669', minWidth: 36, marginTop: 1 }}>{log.time}</span>
-                  <div>
-                    <span style={{
-                      fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 20,
-                      background: `${tagColor}15`, color: tagColor, marginRight: 8,
-                    }}>{log.tag}</span>
-                    <span style={{ fontSize: 12.5, color: textPrimary }}>{log.text}</span>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-
-        {/* 7-day progress chart */}
-        <div style={{ background: cardBg, border: `1px solid ${borderColor}`, borderRadius: 14, padding: 18 }}>
-          <div className="flex items-center gap-2 mb-4">
-            <BarChart2 size={15} style={{ color: '#059669' }} />
-            <span style={{ fontSize: 13.5, fontWeight: 700, color: textPrimary }}>7 kunlik progress</span>
-            <span style={{ fontSize: 11, color: textSecondary, marginLeft: 'auto' }}>
-              O'rtacha: {Math.round(PROGRESS.reduce((a,b) => a+b,0)/7)}%
-            </span>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10, height: 140 }}>
-            {DAYS.map((day, i) => {
-              const val = PROGRESS[i]
-              const isToday = i === 6
-              const isLow = val < 60
-              return (
-                <div key={day} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                  <span style={{
-                    fontSize: 11, fontWeight: 700,
-                    color: isLow ? '#dc2626' : (isToday ? '#059669' : textSecondary),
-                  }}>{val}%</span>
-                  <div style={{
-                    width: '100%', height: `${val}%`, borderRadius: '5px 5px 0 0',
-                    background: isLow
-                      ? 'linear-gradient(180deg, #dc2626, #ef4444)'
-                      : isToday
-                        ? 'linear-gradient(180deg, #059669, #10b981)'
-                        : (dark ? 'rgba(5,150,105,0.5)' : 'rgba(5,150,105,0.4)'),
-                    transition: 'height 0.6s ease',
-                    boxShadow: isToday ? '0 0 10px rgba(5,150,105,0.3)' : 'none',
-                  }} />
-                  <span style={{
-                    fontSize: 10.5,
-                    color: isToday ? '#059669' : textSecondary,
-                    fontWeight: isToday ? 700 : 400,
-                  }}>{day}</span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* ── AI Assistant ── */}
-      <div style={{
-        background: cardBg, border: `1px solid rgba(124,58,237,0.25)`,
-        borderRadius: 14, padding: 18,
-      }}>
-        <div className="flex items-center gap-2 mb-4">
-          <div style={{
-            width: 34, height: 34, borderRadius: 9,
-            background: dark ? 'rgba(124,58,237,0.2)' : '#ede9fe',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <Bot size={17} style={{ color: '#7c3aed' }} />
-          </div>
-          <div>
-            <p style={{ fontSize: 14, fontWeight: 700, color: textPrimary, margin: 0 }}>AI Yordamchi</p>
-            <p style={{ fontSize: 11, color: textSecondary, margin: 0 }}>Obodonlashtirish loyihalari bo'yicha savol bering</p>
-          </div>
-        </div>
-
-        <div className="flex gap-3 mb-4">
-          <input
-            value={aiQuery}
-            onChange={e => setAiQuery(e.target.value)}
-            onKeyDown={e => e.key === 'Enter' && handleAiAsk()}
-            placeholder="Masalan: Qaysi loyiha deadline o'tish xavfida?"
-            className={`${inputCls} flex-1`}
-          />
-          <button
-            onClick={handleAiAsk}
-            style={{
-              padding: '7px 16px', borderRadius: 8,
-              background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-              color: '#fff', fontSize: 12.5, fontWeight: 600,
-              border: 'none', cursor: 'pointer',
-            }}
-          >
-            Yuborish
-          </button>
-        </div>
-        {aiAnswer && (
-          <div style={{
-            padding: '10px 14px', borderRadius: 10, marginBottom: 14,
-            background: dark ? 'rgba(124,58,237,0.1)' : '#f5f3ff',
-            border: '1px solid rgba(124,58,237,0.2)',
-            fontSize: 12.5, color: textPrimary, lineHeight: 1.5,
-          }}>
-            🤖 {aiAnswer}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {[
-            {
-              title: 'Bugungi fokus',
-              text: "Navro'z skveri yoritish loyihasi 15 kun kechikish xavfida — 81% risk.",
-              color: '#dc2626', bg: '#fee2e2',
-            },
-            {
-              title: 'Material muammo',
-              text: "6 ta loyiha material kutmoqda — ta'minot zanjirini tezlashtirish kerak.",
-              color: '#d97706', bg: '#fef3c7',
-            },
-            {
-              title: 'Eng yaxshi natija',
-              text: "Mustaqillik bolalar maydoni 100% yakunlandi — Brigada-2 natijalari mukammal.",
-              color: '#16a34a', bg: '#dcfce7',
-            },
-          ].map((t, i) => (
-            <div key={i} style={{
-              padding: '12px 14px', borderRadius: 10,
-              background: dark ? `${t.color}12` : t.bg,
-              border: `1px solid ${t.color}30`,
-            }}>
-              <p style={{ fontSize: 12, fontWeight: 700, color: t.color, margin: '0 0 4px' }}>{t.title}</p>
-              <p style={{ fontSize: 12, color: textPrimary, margin: 0, lineHeight: 1.5 }}>{t.text}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Forecast Modal ── */}
-      {showForecast && (
-        <div
-          onClick={() => setShowForecast(false)}
-          style={{
-            position: 'fixed', inset: 0, zIndex: 50,
-            background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(4px)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}
-        >
-          <div
-            onClick={e => e.stopPropagation()}
-            style={{
-              background: dark ? '#0f1e35' : '#fff',
-              border: `1px solid ${borderColor}`, borderRadius: 18,
-              padding: 28, width: 500, maxWidth: '95vw',
-              boxShadow: '0 20px 60px rgba(0,0,0,0.3)',
-            }}
-          >
-            <div className="flex items-center justify-between mb-5">
-              <div className="flex items-center gap-2">
-                <TrendingUp size={18} style={{ color: '#7c3aed' }} />
-                <span style={{ fontSize: 16, fontWeight: 700, color: textPrimary }}>AI Bashorat</span>
-              </div>
-              <button onClick={() => setShowForecast(false)} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-                <X size={18} style={{ color: textSecondary }} />
-              </button>
-            </div>
-            <div className="space-y-4">
-              {FORECASTS.map((f, i) => (
-                <div key={i} style={{
-                  padding: '12px 14px', borderRadius: 10,
-                  background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(30,58,95,0.03)',
-                  border: `1px solid ${borderColor}`,
-                }}>
-                  <div className="flex items-center justify-between mb-2">
-                    <span style={{ fontSize: 13, fontWeight: 700, color: textPrimary }}>{f.label}</span>
-                    <span style={{
-                      fontSize: 12, fontWeight: 800, padding: '2px 10px', borderRadius: 20,
-                      background: `${f.color}18`, color: f.color,
-                    }}>{f.pct}%</span>
-                  </div>
-                  <p style={{ fontSize: 12, color: textSecondary, margin: '0 0 8px' }}>{f.desc}</p>
-                  <div style={{ height: 5, borderRadius: 4, background: dark ? 'rgba(255,255,255,0.08)' : '#f1f5f9' }}>
-                    <div style={{ height: '100%', borderRadius: 4, width: `${f.pct}%`, background: f.color, transition: 'width 0.8s' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowForecast(false)}
+        <div className="flex items-center gap-1 ml-auto">
+          {['barchasi', 'jarayonda', 'kechikish', 'tugatilgan', 'rejalashgan'].map(h => (
+            <button key={h}
+              onClick={() => setFilterHolat(h)}
+              className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
               style={{
-                marginTop: 18, width: '100%', padding: '10px', borderRadius: 10,
-                background: 'linear-gradient(135deg, #7c3aed, #a855f7)',
-                color: '#fff', fontWeight: 600, fontSize: 13,
-                border: 'none', cursor: 'pointer',
+                background: filterHolat === h
+                  ? (h === 'barchasi' ? '#3b82f6' : HOLAT_CLR[h]?.dot ?? '#3b82f6')
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
               }}
             >
-              Yopish
+              {h === 'barchasi' ? 'Barchasi' :
+               h === 'jarayonda' ? '🔵 Jarayonda' :
+               h === 'kechikish' ? '🔴 Kechikish' :
+               h === 'tugatilgan' ? '🟢 Tugadi' : '🟣 Rejalashgan'}
             </button>
+          ))}
+          <button className="text-xs px-2.5 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1"
+            style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
+            <Filter size={12} /> Filtr
+          </button>
+        </div>
+      </div>
+
+      {/* ── 3-column body ── */}
+      <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+
+        {/* ═══ LEFT PANEL ═══ */}
+        <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+
+          {/* KPI cards */}
+          {kpiData.map(k => (
+            <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2.5 shadow-sm ${card}`}>
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg }}>
+                  <k.icon size={16} style={{ color: k.color }} />
+                </div>
+                <div>
+                  <div className="text-xl font-bold leading-none" style={{ color: k.color }}>{k.val}</div>
+                  <div className={`text-xs mt-0.5 ${sub}`}>{k.label}</div>
+                </div>
+              </div>
+            </div>
+          ))}
+
+          {/* Kechikayotgan loyihalar */}
+          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm flex-1 ${card}`}>
+            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+              <AlertTriangle size={12} className="text-red-500" /> Kechikish xavfi
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {PROJECTS.filter(p => p.holat === 'kechikish' || (p.holat === 'jarayonda' && p.progress < 50)).map(p => (
+                <button key={p.id}
+                  onClick={() => setSelectedId(p.id === selectedId ? null : p.id)}
+                  className={`flex items-center gap-2 text-left p-2 rounded-lg transition-all ${
+                    selectedId === p.id
+                      ? 'bg-blue-500/15 ring-1 ring-blue-500/40'
+                      : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                  }`}
+                >
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: HOLAT_CLR[p.holat].dot }} />
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-xs font-semibold truncate ${txt}`}>{p.nom}</div>
+                    <div className={`text-xs ${sub}`}>{p.progress}% — {p.muddat}</div>
+                  </div>
+                  <ChevronRight size={12} className="text-slate-400 flex-shrink-0" />
+                </button>
+              ))}
+            </div>
           </div>
         </div>
-      )}
+
+        {/* ═══ CENTER PANEL ═══ */}
+        <div className="flex-1 min-w-0 flex flex-col gap-3">
+
+          {/* Layer toggles */}
+          <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex flex-wrap gap-1.5 ${card}`}>
+            {LAYERS.map(l => (
+              <button key={l.key}
+                onClick={() => setActiveLayer(l.key)}
+                className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+                style={{
+                  background: activeLayer === l.key ? l.color : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                  color: activeLayer === l.key ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                }}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Map area — Yandex Maps 2.1 */}
+          <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-shrink-0 relative ${card}`}
+            style={{ height: 230 }}>
+            <ModuleMap markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
+
+            {/* Legend */}
+            <div className="absolute bottom-2 left-2 flex gap-2 flex-wrap pointer-events-none" style={{ zIndex: 10 }}>
+              {Object.entries(HOLAT_CLR).map(([k, v]) => (
+                <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                  style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.88)', fontSize: 9.5 }}>
+                  <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                  <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Selected project popup */}
+            {selectedId && (() => {
+              const p = PROJECTS.find(x => x.id === selectedId)
+              if (!p) return null
+              const cfg = HOLAT_CLR[p.holat]
+              return (
+                <div className="absolute top-2 right-2 pointer-events-none" style={{ zIndex: 10 }}>
+                  <div className="rounded-xl shadow-lg px-3 py-2"
+                    style={{ background: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)', minWidth: 140, border: `1px solid ${cfg.dot}55` }}>
+                    <div className="font-bold mb-1" style={{ fontSize: 11, color: dark ? '#e2e8f0' : '#1e3a5f' }}>{p.nom}</div>
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <div className="w-2 h-2 rounded-full" style={{ background: cfg.dot }} />
+                      <span style={{ fontSize: 10, color: cfg.dot, fontWeight: 700 }}>{cfg.text}</span>
+                    </div>
+                    <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>Bajarildi: <b style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>{p.progress}%</b></div>
+                    <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>Byudjet: <b style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>{p.byudjet}</b></div>
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+
+          {/* Footer stats */}
+          <div className="grid grid-cols-4 gap-2 flex-shrink-0">
+            {[
+              { label: 'Jami byudjet', val: '12.4B', icon: DollarSign, color: '#3b82f6' },
+              { label: 'Sarflangan',   val: '7.1B',  icon: BarChart2,  color: '#22c55e' },
+              { label: 'Ishchilar',    val: '384',   icon: Users,      color: '#8b5cf6' },
+              { label: 'Kechikish',    val: '8',     icon: AlertTriangle, color: '#ef4444' },
+            ].map(s => (
+              <div key={s.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
+                <s.icon size={14} style={{ color: s.color }} />
+                <div>
+                  <div className={`text-sm font-bold ${txt}`}>{s.val}</div>
+                  <div className={`text-xs ${sub}`}>{s.label}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Projects table */}
+          <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
+            <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
+              <TreePine size={13} className="text-blue-600" /> Loyihalar portfeli
+            </div>
+            <div className="overflow-auto" style={{ maxHeight: 140 }}>
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className={`border-b ${divider}`}>
+                    {['Loyiha', 'Holat', 'Bajarildi', 'Byudjet', 'Muddat', "Mas'ul"].map(h => (
+                      <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredProjects.map(p => (
+                    <tr key={p.id}
+                      onClick={() => setSelectedId(p.id === selectedId ? null : p.id)}
+                      className={`border-b cursor-pointer transition-colors ${divider} ${
+                        selectedId === p.id
+                          ? 'bg-blue-500/10'
+                          : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                      }`}>
+                      <td className={`px-3 py-2 font-medium ${txt}`}>{p.nom}</td>
+                      <td className="px-3 py-2">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
+                          style={{ background: HOLAT_CLR[p.holat].bg, color: HOLAT_CLR[p.holat].dot }}>
+                          {HOLAT_CLR[p.holat].text}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex items-center gap-1.5">
+                          <div className="w-12 h-1.5 rounded-full overflow-hidden"
+                            style={{ background: dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0' }}>
+                            <div className="h-full rounded-full"
+                              style={{ width: `${p.progress}%`, background: p.holat === 'tugatilgan' ? '#22c55e' : p.holat === 'kechikish' ? '#ef4444' : '#3b82f6' }} />
+                          </div>
+                          <span className={`font-semibold ${txt}`}>{p.progress}%</span>
+                        </div>
+                      </td>
+                      <td className={`px-3 py-2 ${sub}`}>{p.byudjet}</td>
+                      <td className={`px-3 py-2 ${sub}`}>{p.muddat}</td>
+                      <td className={`px-3 py-2 ${sub}`}>{p.masul}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 7-kun chart + logs row */}
+          <div className="grid grid-cols-2 gap-3">
+            {/* Chart */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+              <div className={`text-xs font-semibold mb-3 flex items-center gap-1.5 ${txt}`}>
+                <BarChart2 size={12} className="text-blue-600" /> Haftalik faollik
+              </div>
+              <div className="flex items-end gap-1.5 h-20">
+                {WEEK_CHART.map((v, i) => (
+                  <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
+                    <div className="w-full rounded-t-sm transition-all"
+                      style={{
+                        height: `${(v / maxChart) * 60}px`,
+                        background: i === 6 ? '#3b82f6' : (dark ? 'rgba(59,130,246,0.35)' : 'rgba(59,130,246,0.25)'),
+                      }} />
+                    <span style={{ fontSize: 8.5, color: dark ? '#64748b' : '#94a3b8' }}>{WEEK_DAYS[i]}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Loglar */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm overflow-auto ${card}`} style={{ maxHeight: 160 }}>
+              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                <Clock size={12} className="text-blue-600" /> Hodisalar
+              </div>
+              {LOGS.map((l, i) => (
+                <div key={i} className={`flex items-start gap-1.5 py-1 border-b last:border-0 ${divider}`}>
+                  <div className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1"
+                    style={{ background: l.tur === 'ok' ? '#22c55e' : l.tur === 'warn' ? '#f59e0b' : l.tur === 'err' ? '#ef4444' : '#3b82f6' }} />
+                  <div>
+                    <div className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{l.loyiha}</div>
+                    <div className={`${sub}`} style={{ fontSize: 10 }}>{l.xabar}</div>
+                  </div>
+                  <span className={`ml-auto flex-shrink-0 ${sub}`} style={{ fontSize: 9.5 }}>{l.vaqt}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Selected project detail */}
+          {selectedProject && (
+            <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
+              style={{ borderColor: HOLAT_CLR[selectedProject.holat].dot + '66' }}>
+              <div className="flex items-center justify-between mb-2">
+                <div className={`text-sm font-bold ${txt}`}>{selectedProject.nom}</div>
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                  style={{ background: HOLAT_CLR[selectedProject.holat].bg, color: HOLAT_CLR[selectedProject.holat].dot }}>
+                  {HOLAT_CLR[selectedProject.holat].text}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                {[
+                  ['Joylashuv', selectedProject.mahal],
+                  ['Byudjet', selectedProject.byudjet],
+                  ['Sarflangan', selectedProject.sarflangan],
+                  ['Muddat', selectedProject.muddat],
+                  ["Mas'ul", selectedProject.masul],
+                  ['Bajarildi', `${selectedProject.progress}%`],
+                ].map(([l, v]) => (
+                  <div key={String(l)} className={`p-2 rounded-lg ${dark ? 'bg-white/5' : 'bg-slate-50'}`}>
+                    <div className={`text-xs ${sub}`}>{l}</div>
+                    <div className={`text-xs font-semibold ${txt}`}>{v}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 h-2 rounded-full overflow-hidden"
+                  style={{ background: dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0' }}>
+                  <div className="h-full rounded-full transition-all"
+                    style={{ width: `${selectedProject.progress}%`, background: HOLAT_CLR[selectedProject.holat].dot }} />
+                </div>
+                <span className={`text-xs font-bold ${txt}`}>{selectedProject.progress}%</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ═══ RIGHT PANEL ═══ */}
+        <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+
+          {/* AI assistant */}
+          <div className="backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1"
+            style={{
+              background: dark ? 'rgba(30,58,138,0.25)' : '#eff6ff',
+              borderColor: dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.25)',
+            }}>
+            <div className="px-3 py-2.5 flex items-center gap-2 border-b"
+              style={{ borderColor: dark ? 'rgba(59,130,246,0.15)' : 'rgba(59,130,246,0.2)' }}>
+              <div className="w-6 h-6 rounded-lg flex items-center justify-center"
+                style={{ background: dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.12)' }}>
+                <Bot size={13} className="text-blue-600" />
+              </div>
+              <span className={`text-xs font-semibold ${txt}`}>AI Obodonlashtirish</span>
+              <span className="ml-auto text-xs px-1.5 py-0.5 rounded-full font-medium"
+                style={{ background: dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.1)', color: '#3b82f6' }}>
+                Faol
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2 p-3 overflow-auto" style={{ maxHeight: 260 }}>
+              {aiChat.map((qa, i) => (
+                <div key={i} className="flex flex-col gap-1">
+                  <div className="self-end text-xs px-2.5 py-1.5 rounded-xl rounded-br-sm max-w-[90%]"
+                    style={{ background: dark ? 'rgba(59,130,246,0.25)' : 'rgba(59,130,246,0.12)', color: dark ? '#93c5fd' : '#1d4ed8' }}>
+                    {qa.q}
+                  </div>
+                  <div className="self-start text-xs px-2.5 py-1.5 rounded-xl rounded-bl-sm max-w-[90%]"
+                    style={{ background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)', color: dark ? '#cbd5e1' : '#334155' }}>
+                    {qa.a}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="px-3 pb-3">
+              <div className="flex gap-1.5 mb-2">
+                <input
+                  value={aiInput}
+                  onChange={e => setAiInput(e.target.value)}
+                  onKeyDown={e => e.key === 'Enter' && sendAi()}
+                  placeholder="Savol yozing..."
+                  className="flex-1 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
+                  style={{
+                    background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)',
+                    border: `1px solid ${dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.2)'}`,
+                    color: dark ? '#e2e8f0' : '#1e293b',
+                  }}
+                />
+                <button onClick={sendAi} className="p-1.5 rounded-lg" style={{ background: '#3b82f6' }}>
+                  <Mic size={12} color="#fff" />
+                </button>
+              </div>
+              <button onClick={sendAi} className="w-full text-xs py-1.5 rounded-lg font-semibold flex items-center justify-center gap-1.5"
+                style={{ background: dark ? 'rgba(59,130,246,0.2)' : 'rgba(59,130,246,0.12)', color: '#3b82f6' }}>
+                <BarChart2 size={12} /> Tahlil qilish
+              </button>
+            </div>
+
+            <div className="px-3 pb-3">
+              <div className={`text-xs font-semibold mb-1.5 ${sub}`}>Tez tavsiyalar</div>
+              {[
+                "Bobur loyihasiga diqqat — muddat o'tdi",
+                'Mustaqillik byudjetini tekshirish',
+                'Yoshlik maydoni boshlash signali',
+              ].map((t, i) => (
+                <button key={i} className="w-full text-left text-xs px-2 py-1.5 rounded-lg mb-1 flex items-center gap-2 transition-all hover:opacity-80"
+                  style={{ background: dark ? 'rgba(59,130,246,0.1)' : 'rgba(59,130,246,0.07)', color: dark ? '#93c5fd' : '#1d4ed8' }}>
+                  <span className="text-blue-500 flex-shrink-0">›</span> {t}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Layers panel */}
+          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+              <Filter size={11} className="text-blue-600" /> Qatlamlar
+            </div>
+            {LAYERS.map(l => (
+              <div key={l.key} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                <div className="flex items-center gap-2">
+                  <div className="w-2.5 h-2.5 rounded-sm" style={{ background: l.color, opacity: activeLayer === l.key ? 1 : 0.3 }} />
+                  <span className={`text-xs ${activeLayer === l.key ? txt : sub}`}>{l.label}</span>
+                </div>
+                <button onClick={() => setActiveLayer(l.key)}
+                  className="w-7 h-4 rounded-full flex items-center transition-all"
+                  style={{ background: activeLayer === l.key ? '#3b82f6' : (dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0'), paddingLeft: activeLayer === l.key ? 14 : 2 }}>
+                  <div className="w-3 h-3 rounded-full bg-white shadow-sm" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {/* Loyiha holati umumiy */}
+          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+              <TreePine size={11} className="text-blue-600" /> Loyiha holati
+            </div>
+            {[
+              { label: 'Jarayonda', val: '18', color: '#3b82f6' },
+              { label: 'Tugatilgan', val: '21', color: '#22c55e' },
+              { label: 'Rejalashgan', val: '8', color: '#8b5cf6' },
+              { label: 'Kechikish', val: '8', color: '#ef4444' },
+            ].map(s => (
+              <div key={s.label} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+                  <span className={`text-xs ${sub}`}>{s.label}</span>
+                </div>
+                <span className={`text-xs font-bold ${txt}`}>{s.val}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
