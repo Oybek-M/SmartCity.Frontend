@@ -87,7 +87,6 @@ export default function AlertsPage() {
 
   const hasFilter = search !== '' || severityFilter !== ''
 
-  const textPrimary   = dark ? '#e2e8f0' : '#1e3a5f'
   const textSecondary = dark ? '#94a3b8' : '#64748b'
   const cardBg        = dark ? 'rgba(18,30,50,0.88)' : 'rgba(255,255,255,0.93)'
   const borderColor   = dark ? 'rgba(100,140,200,0.14)' : 'rgba(219,234,254,0.85)'
