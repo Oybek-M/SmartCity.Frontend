@@ -49,6 +49,7 @@ export default function TozaHududPage() {
   const [aiInput, setAiInput]         = useState('')
   const [aiChat, setAiChat]           = useState<{ q: string; a: string }[]>(AI_QA)
   const [filterHolat, setFilterHolat] = useState('barchasi')
+  const [wialonMode, setWialonMode]   = useState(false)
 
   const markers = ZONES.map(z => ({
     id: z.id,
@@ -128,6 +129,22 @@ export default function TozaHududPage() {
             style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
             <Filter size={12} /> Filtr
           </button>
+
+          {/* Wialon toggle */}
+          <button
+            onClick={() => setWialonMode(m => !m)}
+            className="text-xs px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition-all ml-1"
+            style={{
+              background: wialonMode
+                ? '#2563eb'
+                : (dark ? 'rgba(37,99,235,0.12)' : 'rgba(37,99,235,0.08)'),
+              color: wialonMode ? '#fff' : '#2563eb',
+              border: '1px solid rgba(37,99,235,0.35)',
+            }}
+            title="Wialon GPS tizimini ko'rsatish/yashirish"
+          >
+            🚛 Wialon {wialonMode ? '✓' : ''}
+          </button>
         </div>
       </div>
 
@@ -203,48 +220,63 @@ export default function TozaHududPage() {
             ))}
           </div>
 
-          {/* Map area — Yandex Maps 2.1 */}
+          {/* Map area — Yandex Maps 2.1 yoki Wialon iFrame */}
           <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-shrink-0 relative ${card}`}
-            style={{ height: 230 }}>
-            <ModuleMap markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
+            style={{ height: wialonMode ? 440 : 230, transition: 'height 0.3s ease' }}>
 
-            {/* Legend */}
-            <div className="absolute bottom-2 left-2 flex gap-2 pointer-events-none" style={{ zIndex: 10 }}>
-              {Object.entries(HOLAT_CLR).map(([k, v]) => (
-                <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
-                  style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
-                  <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
-                  <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
-                </div>
-              ))}
-            </div>
+            {wialonMode ? (
+              /* ── Wialon iFrame ── */
+              <iframe
+                src="https://2.wialon.uz"
+                style={{ width: '100%', height: '100%', border: 'none', display: 'block' }}
+                title="Wialon GPS Monitoring"
+                allow="geolocation"
+                sandbox="allow-same-origin allow-scripts allow-forms allow-popups allow-top-navigation"
+              />
+            ) : (
+              /* ── Yandex Maps 2.1 ── */
+              <>
+                <ModuleMap markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
 
-            {/* Selected zone popup */}
-            {selectedId && (() => {
-              const z = ZONES.find(x => x.id === selectedId)
-              if (!z) return null
-              const cfg = HOLAT_CLR[z.holat]
-              return (
-                <div className="absolute top-2 right-2 pointer-events-none" style={{ zIndex: 10 }}>
-                  <div style={{
-                    background: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)',
-                    border: `1px solid ${cfg.dot}55`,
-                    borderRadius: 10, padding: '8px 12px', minWidth: 140,
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
-                  }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: dark ? '#e2e8f0' : '#1e293b', marginBottom: 4 }}>
-                      {z.nom}
+                {/* Legend */}
+                <div className="absolute bottom-2 left-2 flex gap-2 pointer-events-none" style={{ zIndex: 10 }}>
+                  {Object.entries(HOLAT_CLR).map(([k, v]) => (
+                    <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                      style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
+                      <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                      <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
                     </div>
-                    <div style={{ fontSize: 10, color: cfg.dot, fontWeight: 600, marginBottom: 2 }}>
-                      {cfg.text} · Ball: {z.ball}
-                    </div>
-                    <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>
-                      Mashina: {z.mashina} · Maydon: {z.maydoni}
-                    </div>
-                  </div>
+                  ))}
                 </div>
-              )
-            })()}
+
+                {/* Selected zone popup */}
+                {selectedId && (() => {
+                  const z = ZONES.find(x => x.id === selectedId)
+                  if (!z) return null
+                  const cfg = HOLAT_CLR[z.holat]
+                  return (
+                    <div className="absolute top-2 right-2 pointer-events-none" style={{ zIndex: 10 }}>
+                      <div style={{
+                        background: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)',
+                        border: `1px solid ${cfg.dot}55`,
+                        borderRadius: 10, padding: '8px 12px', minWidth: 140,
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+                      }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: dark ? '#e2e8f0' : '#1e293b', marginBottom: 4 }}>
+                          {z.nom}
+                        </div>
+                        <div style={{ fontSize: 10, color: cfg.dot, fontWeight: 600, marginBottom: 2 }}>
+                          {cfg.text} · Ball: {z.ball}
+                        </div>
+                        <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>
+                          Mashina: {z.mashina} · Maydon: {z.maydoni}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })()}
+              </>
+            )}
           </div>
 
           {/* Footer stats */}
