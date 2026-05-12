@@ -16,6 +16,7 @@ import NavSettingsPage from './pages/NavSettingsPage'
 import MapPage from './pages/MapPage'
 import ReportsPage from './pages/ReportsPage'
 import SettingsPlaceholderPage from './pages/SettingsPlaceholderPage'
+import WialonSettingsPage from './pages/WialonSettingsPage'
 import ModulesPage from './pages/ModulesPage'
 import IssiqlikNazoratPage from './pages/IssiqlikNazoratPage'
 import UylarNazoratPage from './pages/UylarNazoratPage'
@@ -80,6 +81,14 @@ export default function App() {
               element={
                 <ProtectedRoute roles={adminRoles}>
                   <NavSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="settings/wialon"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <WialonSettingsPage />
                 </ProtectedRoute>
               }
             />
