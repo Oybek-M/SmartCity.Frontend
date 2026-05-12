@@ -2,9 +2,12 @@ import { useState } from 'react'
 import {
   Trash2, Bot, Camera, Users, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight, MapPin,
+  Truck, Wifi, WifiOff,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import ModuleMap from '../components/ModuleMap'
+import { useWialon } from '../hooks/useWialon'
+import type { WialonVehicle } from '../types/wialon'
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const ZONES = [
@@ -21,7 +24,7 @@ const WEEK_DAYS  = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
 
 const LOGS = [
   { vaqt: '07:22', zona: 'Bahor MFY',       xabar: 'Tozalash yakunlandi', tur: 'ok'   },
-  { vaqt: '07:05', zona: 'Yoshlik mah.',     xabar: 'Chiqindi qutisi to\'ldi', tur: 'warn' },
+  { vaqt: '07:05', zona: 'Yoshlik mah.',     xabar: "Chiqindi qutisi to'ldi", tur: 'warn' },
   { vaqt: '06:50', zona: 'Bobur tumani',     xabar: 'Mashina qaytdi',      tur: 'ok'   },
   { vaqt: '06:30', zona: "Navro'z MFY",     xabar: 'Tozalash boshlandi',  tur: 'info' },
   { vaqt: '05:10', zona: 'Mustaqillik',      xabar: 'Kechikish aniqlandi', tur: 'warn' },
@@ -30,7 +33,7 @@ const LOGS = [
 
 const AI_QA = [
   { q: 'Eng iflos zona?', a: "Temiryo'l tumani (31 ball) — mashina 4:45 dan beri aloqa qilmagan. Darhol tekshiruv kerak." },
-  { q: 'Bugungi natija?', a: '96 zona dan 81 tasi tozalangan (84%). Ertaga 06:00 da 3 zonaga qo\'shimcha mashina jo\'natiladi.' },
+  { q: 'Bugungi natija?', a: "96 zona dan 81 tasi tozalangan (84%). Ertaga 06:00 da 3 zonaga qo'shimcha mashina jo'natiladi." },
 ]
 
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
@@ -39,16 +42,34 @@ const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
   shubhali:     { dot: '#f59e0b', bg: '#fffbeb', text: 'Shubhali'     },
 }
 
+const STATUS_CFG = {
+  moving:  { label: 'Harakatda',  color: '#22c55e', dot: '#22c55e' },
+  stopped: { label: "To'xtagan", color: '#f59e0b', dot: '#f59e0b' },
+  offline: { label: "Aloqa yo'q", color: '#ef4444', dot: '#6b7280' },
+} as const
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function TozaHududPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
+  // Zones tab state
   const [selectedId, setSelectedId]   = useState<number | null>(null)
   const [activeLayer, setActiveLayer] = useState('tozalik')
   const [aiInput, setAiInput]         = useState('')
   const [aiChat, setAiChat]           = useState<{ q: string; a: string }[]>(AI_QA)
   const [filterHolat, setFilterHolat] = useState('barchasi')
+
+  // Tab system
+  const [activeTab, setActiveTab] = useState<'zones' | 'vehicles'>('zones')
+
+  // Vehicles tab state
+  const [vehicleFilter, setVehicleFilter]       = useState<'all' | 'moving' | 'stopped' | 'offline'>('all')
+  const [vehicleSearch, setVehicleSearch]       = useState('')
+  const [selectedVehicleId, setSelectedVehicleId] = useState<number | null>(null)
+
+  // Wialon real-time data
+  const { vehicles, connected, error } = useWialon()
 
   const markers = ZONES.map(z => ({
     id: z.id,
@@ -110,395 +131,752 @@ export default function TozaHududPage() {
         ))}
 
         <div className="flex items-center gap-1 ml-auto">
-          {['barchasi', 'tozalangan', 'tozalanmagan', 'shubhali'].map(h => (
-            <button key={h}
-              onClick={() => setFilterHolat(h)}
-              className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+          {/* Tab switcher */}
+          <div className="flex items-center gap-1 mr-2">
+            <button
+              onClick={() => setActiveTab('zones')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all"
               style={{
-                background: filterHolat === h
-                  ? (h === 'barchasi' ? '#16a34a' : HOLAT_CLR[h]?.dot ?? '#16a34a')
+                background: activeTab === 'zones'
+                  ? '#16a34a'
                   : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
-                color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                color: activeTab === 'zones' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
               }}
             >
-              {h === 'barchasi' ? 'Barchasi' : h === 'tozalangan' ? '🟢 Tozalangan' : h === 'tozalanmagan' ? '🔴 Tozalanmagan' : '🟡 Shubhali'}
+              Zonalar
             </button>
-          ))}
-          <button className="text-xs px-2.5 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1"
-            style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
-            <Filter size={12} /> Filtr
-          </button>
+            <button
+              onClick={() => setActiveTab('vehicles')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1"
+              style={{
+                background: activeTab === 'vehicles'
+                  ? '#2563eb'
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: activeTab === 'vehicles' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+              }}
+            >
+              <Truck size={11} /> Mashinalar
+              {vehicles.length > 0 && (
+                <span className="text-xs px-1 rounded-full"
+                  style={{ background: 'rgba(255,255,255,0.25)', fontSize: 9 }}>
+                  {vehicles.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Zones filter (only in zones tab) */}
+          {activeTab === 'zones' && (
+            <>
+              {['barchasi', 'tozalangan', 'tozalanmagan', 'shubhali'].map(h => (
+                <button key={h}
+                  onClick={() => setFilterHolat(h)}
+                  className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+                  style={{
+                    background: filterHolat === h
+                      ? (h === 'barchasi' ? '#16a34a' : HOLAT_CLR[h]?.dot ?? '#16a34a')
+                      : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                    color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                  }}
+                >
+                  {h === 'barchasi' ? 'Barchasi' : h === 'tozalangan' ? '🟢 Tozalangan' : h === 'tozalanmagan' ? '🔴 Tozalanmagan' : '🟡 Shubhali'}
+                </button>
+              ))}
+              <button className="text-xs px-2.5 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1"
+                style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
+                <Filter size={12} /> Filtr
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* ── 3-column body ── */}
-      <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+      {/* ── Body — tab conditional rendering ── */}
+      {activeTab === 'zones' ? (
 
-        {/* ═══ LEFT PANEL ═══ */}
-        <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+        /* ═══════════════════════════════════════════════════════════
+           ZONALAR TAB — mavjud UI to'liq o'zgarishsiz
+           ═══════════════════════════════════════════════════════════ */
+        <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
 
-          {/* KPI cards */}
-          {[
-            { label: 'Jami zonalar', val: '124',  icon: MapPin,        color: '#16a34a', bg: dark ? 'rgba(22,163,74,0.15)'  : '#dcfce7' },
-            { label: 'Tozalangan',   val: '96',   icon: CheckCircle2,  color: '#22c55e', bg: dark ? 'rgba(34,197,94,0.12)'  : '#f0fdf4' },
-            { label: 'Tozalanmagan', val: '18',   icon: AlertTriangle, color: '#ef4444', bg: dark ? 'rgba(239,68,68,0.15)'  : '#fef2f2' },
-            { label: 'Shubhali',     val: '11',   icon: Clock,         color: '#f59e0b', bg: dark ? 'rgba(245,158,11,0.15)' : '#fffbeb' },
-          ].map(k => (
-            <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2.5 shadow-sm ${card}`}>
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg }}>
-                  <k.icon size={16} style={{ color: k.color }} />
-                </div>
-                <div>
-                  <div className="text-xl font-bold leading-none" style={{ color: k.color }}>{k.val}</div>
-                  <div className={`text-xs mt-0.5 ${sub}`}>{k.label}</div>
+          {/* ═══ LEFT PANEL ═══ */}
+          <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+
+            {/* KPI cards */}
+            {[
+              { label: 'Jami zonalar', val: '124',  icon: MapPin,        color: '#16a34a', bg: dark ? 'rgba(22,163,74,0.15)'  : '#dcfce7' },
+              { label: 'Tozalangan',   val: '96',   icon: CheckCircle2,  color: '#22c55e', bg: dark ? 'rgba(34,197,94,0.12)'  : '#f0fdf4' },
+              { label: 'Tozalanmagan', val: '18',   icon: AlertTriangle, color: '#ef4444', bg: dark ? 'rgba(239,68,68,0.15)'  : '#fef2f2' },
+              { label: 'Shubhali',     val: '11',   icon: Clock,         color: '#f59e0b', bg: dark ? 'rgba(245,158,11,0.15)' : '#fffbeb' },
+            ].map(k => (
+              <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2.5 shadow-sm ${card}`}>
+                <div className="flex items-center gap-2">
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg }}>
+                    <k.icon size={16} style={{ color: k.color }} />
+                  </div>
+                  <div>
+                    <div className="text-xl font-bold leading-none" style={{ color: k.color }}>{k.val}</div>
+                    <div className={`text-xs mt-0.5 ${sub}`}>{k.label}</div>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            ))}
 
-          {/* Muammoli zonalar */}
-          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm flex-1 ${card}`}>
-            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
-              <AlertTriangle size={12} className="text-red-500" /> Muammoli zonalar
+            {/* Muammoli zonalar */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm flex-1 ${card}`}>
+              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                <AlertTriangle size={12} className="text-red-500" /> Muammoli zonalar
+              </div>
+              <div className="flex flex-col gap-1.5">
+                {ZONES.filter(z => z.muammo).map(z => (
+                  <button key={z.id}
+                    onClick={() => setSelectedId(z.id === selectedId ? null : z.id)}
+                    className={`flex items-center gap-2 text-left p-2 rounded-lg transition-all ${
+                      selectedId === z.id
+                        ? 'bg-green-500/15 ring-1 ring-green-500/40'
+                        : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                    }`}
+                  >
+                    <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: HOLAT_CLR[z.holat].dot }} />
+                    <div className="flex-1 min-w-0">
+                      <div className={`text-xs font-semibold truncate ${txt}`}>{z.nom}</div>
+                      <div className={`text-xs ${sub}`}>Ball: {z.ball}</div>
+                    </div>
+                    <ChevronRight size={12} className="text-slate-400 flex-shrink-0" />
+                  </button>
+                ))}
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              {ZONES.filter(z => z.muammo).map(z => (
-                <button key={z.id}
-                  onClick={() => setSelectedId(z.id === selectedId ? null : z.id)}
-                  className={`flex items-center gap-2 text-left p-2 rounded-lg transition-all ${
-                    selectedId === z.id
-                      ? 'bg-green-500/15 ring-1 ring-green-500/40'
-                      : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
-                  }`}
+          </div>
+
+          {/* ═══ CENTER PANEL ═══ */}
+          <div className="flex-1 min-w-0 flex flex-col gap-3">
+
+            {/* Layer toggles */}
+            <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex flex-wrap gap-1.5 ${card}`}>
+              {LAYERS.map(l => (
+                <button key={l.key}
+                  onClick={() => setActiveLayer(l.key)}
+                  className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+                  style={{
+                    background: activeLayer === l.key ? l.color : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                    color: activeLayer === l.key ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                  }}
                 >
-                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: HOLAT_CLR[z.holat].dot }} />
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-xs font-semibold truncate ${txt}`}>{z.nom}</div>
-                    <div className={`text-xs ${sub}`}>Ball: {z.ball}</div>
-                  </div>
-                  <ChevronRight size={12} className="text-slate-400 flex-shrink-0" />
+                  {l.label}
                 </button>
+              ))}
+            </div>
+
+            {/* Map */}
+            <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-shrink-0 relative ${card}`}
+              style={{ height: 230 }}>
+              <ModuleMap markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
+
+              {/* Legend */}
+              <div className="absolute bottom-2 left-2 flex gap-2 pointer-events-none" style={{ zIndex: 10 }}>
+                {Object.entries(HOLAT_CLR).map(([k, v]) => (
+                  <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                    style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
+                    <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                    <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
+                  </div>
+                ))}
+              </div>
+
+              {/* Selected zone popup */}
+              {selectedId && (() => {
+                const z = ZONES.find(x => x.id === selectedId)
+                if (!z) return null
+                const cfg = HOLAT_CLR[z.holat]
+                return (
+                  <div className="absolute top-2 right-2 pointer-events-none" style={{ zIndex: 10 }}>
+                    <div style={{
+                      background: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)',
+                      border: `1px solid ${cfg.dot}55`,
+                      borderRadius: 10, padding: '8px 12px', minWidth: 140,
+                      boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+                    }}>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: dark ? '#e2e8f0' : '#1e293b', marginBottom: 4 }}>
+                        {z.nom}
+                      </div>
+                      <div style={{ fontSize: 10, color: cfg.dot, fontWeight: 600, marginBottom: 2 }}>
+                        {cfg.text} · Ball: {z.ball}
+                      </div>
+                      <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>
+                        Mashina: {z.mashina} · Maydon: {z.maydoni}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })()}
+            </div>
+
+            {/* Footer stats */}
+            <div className="grid grid-cols-4 gap-2 flex-shrink-0">
+              {[
+                { label: 'Fuqaro', val: '1 240', icon: Users,  color: '#16a34a' },
+                { label: 'Mashina', val: '14',   icon: Trash2, color: '#3b82f6' },
+                { label: 'Kamera', val: '87',    icon: Camera, color: '#8b5cf6' },
+                { label: 'Shikoyat', val: '11',  icon: AlertTriangle, color: '#ef4444' },
+              ].map(s => (
+                <div key={s.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
+                  <s.icon size={14} style={{ color: s.color }} />
+                  <div>
+                    <div className={`text-sm font-bold ${txt}`}>{s.val}</div>
+                    <div className={`text-xs ${sub}`}>{s.label}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Zones table */}
+            <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
+              <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
+                <Trash2 size={13} className="text-green-600" /> Zonalar ro'yxati
+              </div>
+              <div className="overflow-auto" style={{ maxHeight: 140 }}>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className={`border-b ${divider}`}>
+                      {['Zona', 'Holat', 'Ball', 'Maydoni', 'Oxirgi', 'Mashina'].map(h => (
+                        <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredZones.map(z => (
+                      <tr key={z.id}
+                        onClick={() => setSelectedId(z.id === selectedId ? null : z.id)}
+                        className={`border-b cursor-pointer transition-colors ${divider} ${
+                          selectedId === z.id
+                            ? 'bg-green-500/10'
+                            : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                        }`}>
+                        <td className={`px-3 py-2 font-medium ${txt}`}>{z.nom}</td>
+                        <td className="px-3 py-2">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
+                            style={{ background: HOLAT_CLR[z.holat].bg, color: HOLAT_CLR[z.holat].dot }}>
+                            {HOLAT_CLR[z.holat].text}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2">
+                          <div className="flex items-center gap-1.5">
+                            <div className="w-12 h-1.5 rounded-full overflow-hidden"
+                              style={{ background: dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0' }}>
+                              <div className="h-full rounded-full"
+                                style={{ width: `${z.ball}%`, background: z.ball > 80 ? '#22c55e' : z.ball > 50 ? '#f59e0b' : '#ef4444' }} />
+                            </div>
+                            <span className={`font-semibold ${txt}`}>{z.ball}</span>
+                          </div>
+                        </td>
+                        <td className={`px-3 py-2 ${sub}`}>{z.maydoni}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{z.oxirgi}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{z.mashina}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* 7-kun chart + logs row */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+                <div className={`text-xs font-semibold mb-3 flex items-center gap-1.5 ${txt}`}>
+                  <BarChart2 size={12} className="text-green-600" /> 7 kunlik tozalik
+                </div>
+                <div className="flex items-end gap-1.5 h-20">
+                  {WEEK_CHART.map((v, i) => (
+                    <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
+                      <div className="w-full rounded-t-sm transition-all"
+                        style={{
+                          height: `${(v / maxChart) * 60}px`,
+                          background: i === 6 ? '#16a34a' : (dark ? 'rgba(34,197,94,0.35)' : 'rgba(22,163,74,0.25)'),
+                        }} />
+                      <span style={{ fontSize: 8.5, color: dark ? '#64748b' : '#94a3b8' }}>{WEEK_DAYS[i]}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm overflow-auto ${card}`} style={{ maxHeight: 160 }}>
+                <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                  <Clock size={12} className="text-green-600" /> Hodisalar
+                </div>
+                {LOGS.map((l, i) => (
+                  <div key={i} className={`flex items-start gap-1.5 py-1 border-b last:border-0 ${divider}`}>
+                    <div className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1"
+                      style={{ background: l.tur === 'ok' ? '#22c55e' : l.tur === 'warn' ? '#f59e0b' : l.tur === 'err' ? '#ef4444' : '#3b82f6' }} />
+                    <div>
+                      <div className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{l.zona}</div>
+                      <div className={`${sub}`} style={{ fontSize: 10 }}>{l.xabar}</div>
+                    </div>
+                    <span className={`ml-auto flex-shrink-0 ${sub}`} style={{ fontSize: 9.5 }}>{l.vaqt}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Selected zone detail */}
+            {selectedZone && (
+              <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
+                style={{ borderColor: HOLAT_CLR[selectedZone.holat].dot + '66' }}>
+                <div className="flex items-center justify-between mb-2">
+                  <div className={`text-sm font-bold ${txt}`}>{selectedZone.nom}</div>
+                  <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                    style={{ background: HOLAT_CLR[selectedZone.holat].bg, color: HOLAT_CLR[selectedZone.holat].dot }}>
+                    {HOLAT_CLR[selectedZone.holat].text}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    ['Ball', selectedZone.ball],
+                    ['Maydon', selectedZone.maydoni],
+                    ['Mashina', selectedZone.mashina],
+                    ['Oxirgi', selectedZone.oxirgi],
+                  ].map(([l, v]) => (
+                    <div key={String(l)} className={`p-2 rounded-lg ${dark ? 'bg-white/5' : 'bg-slate-50'}`}>
+                      <div className={`text-xs ${sub}`}>{l}</div>
+                      <div className={`text-sm font-semibold ${txt}`}>{v}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* ═══ RIGHT PANEL ═══ */}
+          <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+
+            {/* AI assistant */}
+            <div className="backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1"
+              style={{
+                background: dark ? 'rgba(5,46,22,0.3)' : '#f0fdf4',
+                borderColor: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.2)',
+              }}>
+              <div className="px-3 py-2.5 flex items-center gap-2 border-b"
+                style={{ borderColor: dark ? 'rgba(34,197,94,0.15)' : 'rgba(22,163,74,0.15)' }}>
+                <div className="w-6 h-6 rounded-lg flex items-center justify-center"
+                  style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)' }}>
+                  <Bot size={13} className="text-green-600" />
+                </div>
+                <span className={`text-xs font-semibold ${txt}`}>AI Tozalik yordamchisi</span>
+                <span className="ml-auto text-xs px-1.5 py-0.5 rounded-full font-medium"
+                  style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.1)', color: '#16a34a' }}>
+                  Faol
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-2 p-3 overflow-auto" style={{ maxHeight: 260 }}>
+                {aiChat.map((qa, i) => (
+                  <div key={i} className="flex flex-col gap-1">
+                    <div className="self-end text-xs px-2.5 py-1.5 rounded-xl rounded-br-sm max-w-[90%]"
+                      style={{ background: dark ? 'rgba(34,197,94,0.25)' : 'rgba(22,163,74,0.12)', color: dark ? '#86efac' : '#15803d' }}>
+                      {qa.q}
+                    </div>
+                    <div className="self-start text-xs px-2.5 py-1.5 rounded-xl rounded-bl-sm max-w-[90%]"
+                      style={{ background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)', color: dark ? '#cbd5e1' : '#334155' }}>
+                      {qa.a}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="px-3 pb-3">
+                <div className="flex gap-1.5 mb-2">
+                  <input
+                    value={aiInput}
+                    onChange={e => setAiInput(e.target.value)}
+                    onKeyDown={e => e.key === 'Enter' && sendAi()}
+                    placeholder="Savol yozing..."
+                    className="flex-1 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
+                    style={{
+                      background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)',
+                      border: `1px solid ${dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.2)'}`,
+                      color: dark ? '#e2e8f0' : '#1e293b',
+                    }}
+                  />
+                  <button onClick={sendAi} className="p-1.5 rounded-lg" style={{ background: '#16a34a' }}>
+                    <Mic size={12} color="#fff" />
+                  </button>
+                </div>
+                <button onClick={sendAi} className="w-full text-xs py-1.5 rounded-lg font-semibold flex items-center justify-center gap-1.5"
+                  style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)', color: '#16a34a' }}>
+                  <BarChart2 size={12} /> Tahlil qilish
+                </button>
+              </div>
+
+              <div className="px-3 pb-3">
+                <div className={`text-xs font-semibold mb-1.5 ${sub}`}>Tez tavsiyalar</div>
+                {[
+                  "Temiryo'l — darhol tekshiruv",
+                  "Mustaqillik — qo'shimcha mashina",
+                  'Bahor MFY — namunaviy zona',
+                ].map((t, i) => (
+                  <button key={i} className="w-full text-left text-xs px-2 py-1.5 rounded-lg mb-1 flex items-center gap-2 transition-all hover:opacity-80"
+                    style={{ background: dark ? 'rgba(34,197,94,0.1)' : 'rgba(22,163,74,0.07)', color: dark ? '#86efac' : '#15803d' }}>
+                    <span className="text-green-500 flex-shrink-0">›</span> {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Layers panel */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                <Filter size={11} className="text-green-600" /> Qatlamlar
+              </div>
+              {LAYERS.map(l => (
+                <div key={l.key} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                  <div className="flex items-center gap-2">
+                    <div className="w-2.5 h-2.5 rounded-sm" style={{ background: l.color, opacity: activeLayer === l.key ? 1 : 0.3 }} />
+                    <span className={`text-xs ${activeLayer === l.key ? txt : sub}`}>{l.label}</span>
+                  </div>
+                  <button onClick={() => setActiveLayer(l.key)}
+                    className="w-7 h-4 rounded-full flex items-center transition-all"
+                    style={{ background: activeLayer === l.key ? '#16a34a' : (dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0'), paddingLeft: activeLayer === l.key ? 14 : 2 }}>
+                    <div className="w-3 h-3 rounded-full bg-white shadow-sm" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            {/* Mashina holati */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                <Trash2 size={11} className="text-green-600" /> Mashina holati
+              </div>
+              {[
+                { label: 'Ishlayapti', val: '11', color: '#22c55e' },
+                { label: 'Bazada', val: '3', color: '#3b82f6' },
+                { label: "Ta'mirda", val: '2', color: '#f59e0b' },
+                { label: "Aloqa yo'q", val: '1', color: '#ef4444' },
+              ].map(s => (
+                <div key={s.label} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+                    <span className={`text-xs ${sub}`}>{s.label}</span>
+                  </div>
+                  <span className={`text-xs font-bold ${txt}`}>{s.val}</span>
+                </div>
               ))}
             </div>
           </div>
         </div>
 
-        {/* ═══ CENTER PANEL ═══ */}
-        <div className="flex-1 min-w-0 flex flex-col gap-3">
+      ) : (
 
-          {/* Layer toggles */}
-          <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex flex-wrap gap-1.5 ${card}`}>
-            {LAYERS.map(l => (
-              <button key={l.key}
-                onClick={() => setActiveLayer(l.key)}
-                className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
-                style={{
-                  background: activeLayer === l.key ? l.color : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
-                  color: activeLayer === l.key ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
-                }}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
+        /* ═══════════════════════════════════════════════════════════
+           MASHINALAR TAB — Wialon real-time
+           ═══════════════════════════════════════════════════════════ */
+        <VehiclesTab
+          vehicles={vehicles}
+          connected={connected}
+          error={error}
+          vehicleFilter={vehicleFilter}
+          setVehicleFilter={setVehicleFilter}
+          vehicleSearch={vehicleSearch}
+          setVehicleSearch={setVehicleSearch}
+          selectedVehicleId={selectedVehicleId}
+          setSelectedVehicleId={setSelectedVehicleId}
+          dark={dark}
+          card={card}
+          txt={txt}
+          sub={sub}
+          divider={divider}
+        />
+      )}
+    </div>
+  )
+}
 
-          {/* Map area — Yandex Maps 2.1 */}
-          <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-shrink-0 relative ${card}`}
-            style={{ height: 230 }}>
-            <ModuleMap markers={markers} selectedId={selectedId} onSelect={setSelectedId} />
+// ── VehiclesTab ───────────────────────────────────────────────────────────────
+function VehiclesTab({
+  vehicles, connected, error,
+  vehicleFilter, setVehicleFilter,
+  vehicleSearch, setVehicleSearch,
+  selectedVehicleId, setSelectedVehicleId,
+  dark, card, txt, sub, divider,
+}: {
+  vehicles: WialonVehicle[]
+  connected: boolean
+  error: string | null
+  vehicleFilter: 'all' | 'moving' | 'stopped' | 'offline'
+  setVehicleFilter: (f: 'all' | 'moving' | 'stopped' | 'offline') => void
+  vehicleSearch: string
+  setVehicleSearch: (s: string) => void
+  selectedVehicleId: number | null
+  setSelectedVehicleId: (id: number | null) => void
+  dark: boolean
+  card: string
+  txt: string
+  sub: string
+  divider: string
+}) {
+  const filtered = vehicles.filter(v => {
+    const matchFilter = vehicleFilter === 'all' || v.status === vehicleFilter
+    const matchSearch = vehicleSearch === '' ||
+      v.name.toLowerCase().includes(vehicleSearch.toLowerCase())
+    return matchFilter && matchSearch
+  })
 
-            {/* Legend */}
-            <div className="absolute bottom-2 left-2 flex gap-2 pointer-events-none" style={{ zIndex: 10 }}>
-              {Object.entries(HOLAT_CLR).map(([k, v]) => (
-                <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
-                  style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
-                  <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
-                  <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
-                </div>
-              ))}
-            </div>
+  // GPS poziciyasi bo'lmagan mashinalarni (lat=0, lon=0) xaritaga qo'shmaymiz
+  const markers = filtered
+    .filter(v => !(v.lat === 0 && v.lon === 0))
+    .map(v => ({
+      id: Number(v.id),
+      coords: [v.lat, v.lon] as [number, number],
+      color: STATUS_CFG[v.status]?.dot ?? '#94a3b8',
+      label: v.name,
+      balloonContent: `${v.name} — ${STATUS_CFG[v.status]?.label} · ${v.speed.toFixed(0)} km/h`,
+    }))
 
-            {/* Selected zone popup */}
-            {selectedId && (() => {
-              const z = ZONES.find(x => x.id === selectedId)
-              if (!z) return null
-              const cfg = HOLAT_CLR[z.holat]
-              return (
-                <div className="absolute top-2 right-2 pointer-events-none" style={{ zIndex: 10 }}>
-                  <div style={{
-                    background: dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.96)',
-                    border: `1px solid ${cfg.dot}55`,
-                    borderRadius: 10, padding: '8px 12px', minWidth: 140,
-                    boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
-                  }}>
-                    <div style={{ fontSize: 11, fontWeight: 700, color: dark ? '#e2e8f0' : '#1e293b', marginBottom: 4 }}>
-                      {z.nom}
-                    </div>
-                    <div style={{ fontSize: 10, color: cfg.dot, fontWeight: 600, marginBottom: 2 }}>
-                      {cfg.text} · Ball: {z.ball}
-                    </div>
-                    <div style={{ fontSize: 10, color: dark ? '#94a3b8' : '#64748b' }}>
-                      Mashina: {z.mashina} · Maydon: {z.maydoni}
-                    </div>
-                  </div>
-                </div>
-              )
-            })()}
-          </div>
+  const selectedVehicle = vehicles.find(v => Number(v.id) === selectedVehicleId) ?? null
 
-          {/* Footer stats */}
-          <div className="grid grid-cols-4 gap-2 flex-shrink-0">
-            {[
-              { label: 'Fuqaro', val: '1 240', icon: Users,  color: '#16a34a' },
-              { label: 'Mashina', val: '14',   icon: Trash2, color: '#3b82f6' },
-              { label: 'Kamera', val: '87',    icon: Camera, color: '#8b5cf6' },
-              { label: 'Shikoyat', val: '11',  icon: AlertTriangle, color: '#ef4444' },
-            ].map(s => (
-              <div key={s.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
-                <s.icon size={14} style={{ color: s.color }} />
-                <div>
-                  <div className={`text-sm font-bold ${txt}`}>{s.val}</div>
-                  <div className={`text-xs ${sub}`}>{s.label}</div>
-                </div>
-              </div>
-            ))}
-          </div>
+  const movingCount  = vehicles.filter(v => v.status === 'moving').length
+  const stoppedCount = vehicles.filter(v => v.status === 'stopped').length
+  const offlineCount = vehicles.filter(v => v.status === 'offline').length
 
-          {/* Zones table */}
-          <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
-            <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
-              <Trash2 size={13} className="text-green-600" /> Zonalar ro'yxati
-            </div>
-            <div className="overflow-auto" style={{ maxHeight: 140 }}>
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className={`border-b ${divider}`}>
-                    {['Zona', 'Holat', 'Ball', 'Maydoni', 'Oxirgi', 'Mashina'].map(h => (
-                      <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredZones.map(z => (
-                    <tr key={z.id}
-                      onClick={() => setSelectedId(z.id === selectedId ? null : z.id)}
-                      className={`border-b cursor-pointer transition-colors ${divider} ${
-                        selectedId === z.id
-                          ? 'bg-green-500/10'
-                          : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
-                      }`}>
-                      <td className={`px-3 py-2 font-medium ${txt}`}>{z.nom}</td>
-                      <td className="px-3 py-2">
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
-                          style={{ background: HOLAT_CLR[z.holat].bg, color: HOLAT_CLR[z.holat].dot }}>
-                          {HOLAT_CLR[z.holat].text}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-1.5">
-                          <div className="w-12 h-1.5 rounded-full overflow-hidden"
-                            style={{ background: dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0' }}>
-                            <div className="h-full rounded-full"
-                              style={{ width: `${z.ball}%`, background: z.ball > 80 ? '#22c55e' : z.ball > 50 ? '#f59e0b' : '#ef4444' }} />
-                          </div>
-                          <span className={`font-semibold ${txt}`}>{z.ball}</span>
-                        </div>
-                      </td>
-                      <td className={`px-3 py-2 ${sub}`}>{z.maydoni}</td>
-                      <td className={`px-3 py-2 ${sub}`}>{z.oxirgi}</td>
-                      <td className={`px-3 py-2 ${sub}`}>{z.mashina}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+  // iFrame fallback — ulanmagan yoki xato bo'lsa
+  if (!connected || error) {
+    return (
+      <div className="flex flex-1 flex-col gap-3 px-4 pb-4 min-h-0">
+        {/* Notice banner */}
+        <div className={`flex items-center gap-2.5 px-4 py-2.5 rounded-xl border text-sm ${
+          dark
+            ? 'bg-amber-900/20 border-amber-700/40 text-amber-300'
+            : 'bg-amber-50 border-amber-200 text-amber-700'
+        }`}>
+          <WifiOff size={15} className="flex-shrink-0" />
+          <span>
+            Wialon real-time ulanish mavjud emas
+            {error ? ` — ${error}` : ' — ulanmoqda...'}
+            {' '}
+            <a href="/settings/wialon"
+              className="underline font-semibold ml-1 opacity-80 hover:opacity-100">
+              EID yangilash →
+            </a>
+          </span>
+        </div>
+        {/* iFrame fallback */}
+        <div className={`flex-1 rounded-2xl overflow-hidden border shadow-sm ${card}`}
+          style={{ minHeight: 500 }}>
+          <iframe
+            src="https://2.wialon.uz"
+            title="Wialon GPS"
+            className="w-full h-full border-0"
+            style={{ minHeight: 500 }}
+            allowFullScreen
+          />
+        </div>
+      </div>
+    )
+  }
 
-          {/* 7-kun chart + logs row */}
-          <div className="grid grid-cols-2 gap-3">
-            {/* 7-kun chart */}
-            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
-              <div className={`text-xs font-semibold mb-3 flex items-center gap-1.5 ${txt}`}>
-                <BarChart2 size={12} className="text-green-600" /> 7 kunlik tozalik
-              </div>
-              <div className="flex items-end gap-1.5 h-20">
-                {WEEK_CHART.map((v, i) => (
-                  <div key={i} className="flex-1 flex flex-col items-center gap-0.5">
-                    <div className="w-full rounded-t-sm transition-all"
-                      style={{
-                        height: `${(v / maxChart) * 60}px`,
-                        background: i === 6 ? '#16a34a' : (dark ? 'rgba(34,197,94,0.35)' : 'rgba(22,163,74,0.25)'),
-                      }} />
-                    <span style={{ fontSize: 8.5, color: dark ? '#64748b' : '#94a3b8' }}>{WEEK_DAYS[i]}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+  return (
+    <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
 
-            {/* Loglar */}
-            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm overflow-auto ${card}`} style={{ maxHeight: 160 }}>
-              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
-                <Clock size={12} className="text-green-600" /> Hodisalar
-              </div>
-              {LOGS.map((l, i) => (
-                <div key={i} className={`flex items-start gap-1.5 py-1 border-b last:border-0 ${divider}`}>
-                  <div className="w-1.5 h-1.5 rounded-full flex-shrink-0 mt-1"
-                    style={{ background: l.tur === 'ok' ? '#22c55e' : l.tur === 'warn' ? '#f59e0b' : l.tur === 'err' ? '#ef4444' : '#3b82f6' }} />
-                  <div>
-                    <div className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{l.zona}</div>
-                    <div className={`${sub}`} style={{ fontSize: 10 }}>{l.xabar}</div>
-                  </div>
-                  <span className={`ml-auto flex-shrink-0 ${sub}`} style={{ fontSize: 9.5 }}>{l.vaqt}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+      {/* ═══ LEFT: Mashina ro'yxati ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3">
 
-          {/* Selected zone detail */}
-          {selectedZone && (
-            <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
-              style={{ borderColor: HOLAT_CLR[selectedZone.holat].dot + '66' }}>
-              <div className="flex items-center justify-between mb-2">
-                <div className={`text-sm font-bold ${txt}`}>{selectedZone.nom}</div>
-                <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
-                  style={{ background: HOLAT_CLR[selectedZone.holat].bg, color: HOLAT_CLR[selectedZone.holat].dot }}>
-                  {HOLAT_CLR[selectedZone.holat].text}
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {[
-                  ['Ball', selectedZone.ball],
-                  ['Maydon', selectedZone.maydoni],
-                  ['Mashina', selectedZone.mashina],
-                  ['Oxirgi', selectedZone.oxirgi],
-                ].map(([l, v]) => (
-                  <div key={String(l)} className={`p-2 rounded-lg ${dark ? 'bg-white/5' : 'bg-slate-50'}`}>
-                    <div className={`text-xs ${sub}`}>{l}</div>
-                    <div className={`text-sm font-semibold ${txt}`}>{v}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
+        {/* Connection status */}
+        <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
+          {connected
+            ? <Wifi size={14} style={{ color: '#22c55e' }} />
+            : <WifiOff size={14} style={{ color: '#ef4444' }} />}
+          <span className={`text-xs font-medium ${txt}`}>
+            {connected ? 'Real-time ulanish' : error ?? 'Ulanmoqda...'}
+          </span>
+          {connected && (
+            <span className="ml-auto text-xs" style={{ color: '#22c55e' }}>●</span>
           )}
         </div>
 
-        {/* ═══ RIGHT PANEL ═══ */}
-        <div className="w-64 flex-shrink-0 flex flex-col gap-3">
-
-          {/* AI assistant */}
-          <div className="backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1"
-            style={{
-              background: dark ? 'rgba(5,46,22,0.3)' : '#f0fdf4',
-              borderColor: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.2)',
-            }}>
-            <div className="px-3 py-2.5 flex items-center gap-2 border-b"
-              style={{ borderColor: dark ? 'rgba(34,197,94,0.15)' : 'rgba(22,163,74,0.15)' }}>
-              <div className="w-6 h-6 rounded-lg flex items-center justify-center"
-                style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)' }}>
-                <Bot size={13} className="text-green-600" />
-              </div>
-              <span className={`text-xs font-semibold ${txt}`}>AI Tozalik yordamchisi</span>
-              <span className="ml-auto text-xs px-1.5 py-0.5 rounded-full font-medium"
-                style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.1)', color: '#16a34a' }}>
-                Faol
-              </span>
+        {/* Stats */}
+        <div className="grid grid-cols-3 gap-1.5">
+          {[
+            { label: 'Harakatda', val: movingCount,  color: '#22c55e' },
+            { label: "To'xtagan", val: stoppedCount, color: '#f59e0b' },
+            { label: 'Offline',   val: offlineCount, color: '#6b7280' },
+          ].map(s => (
+            <div key={s.label} className={`backdrop-blur-md border rounded-xl px-2 py-2 shadow-sm text-center ${card}`}>
+              <div className="text-lg font-bold" style={{ color: s.color }}>{s.val}</div>
+              <div className={`text-xs ${sub}`} style={{ fontSize: 9 }}>{s.label}</div>
             </div>
+          ))}
+        </div>
 
-            <div className="flex flex-col gap-2 p-3 overflow-auto" style={{ maxHeight: 260 }}>
-              {aiChat.map((qa, i) => (
-                <div key={i} className="flex flex-col gap-1">
-                  <div className="self-end text-xs px-2.5 py-1.5 rounded-xl rounded-br-sm max-w-[90%]"
-                    style={{ background: dark ? 'rgba(34,197,94,0.25)' : 'rgba(22,163,74,0.12)', color: dark ? '#86efac' : '#15803d' }}>
-                    {qa.q}
-                  </div>
-                  <div className="self-start text-xs px-2.5 py-1.5 rounded-xl rounded-bl-sm max-w-[90%]"
-                    style={{ background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)', color: dark ? '#cbd5e1' : '#334155' }}>
-                    {qa.a}
-                  </div>
-                </div>
-              ))}
-            </div>
+        {/* Search */}
+        <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm ${card}`}>
+          <input
+            value={vehicleSearch}
+            onChange={e => setVehicleSearch(e.target.value)}
+            placeholder="Mashina nomi bo'yicha..."
+            className={`w-full text-xs rounded-lg px-2 py-1.5 focus:outline-none ${
+              dark ? 'bg-slate-700 text-slate-200 placeholder-slate-500'
+                   : 'bg-slate-50 text-slate-700 placeholder-slate-400'
+            }`}
+            style={{ border: `1px solid ${dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)'}` }}
+          />
+        </div>
 
-            <div className="px-3 pb-3">
-              <div className="flex gap-1.5 mb-2">
-                <input
-                  value={aiInput}
-                  onChange={e => setAiInput(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && sendAi()}
-                  placeholder="Savol yozing..."
-                  className="flex-1 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none"
-                  style={{
-                    background: dark ? 'rgba(15,23,42,0.6)' : 'rgba(255,255,255,0.8)',
-                    border: `1px solid ${dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.2)'}`,
-                    color: dark ? '#e2e8f0' : '#1e293b',
-                  }}
-                />
-                <button onClick={sendAi} className="p-1.5 rounded-lg" style={{ background: '#16a34a' }}>
-                  <Mic size={12} color="#fff" />
-                </button>
-              </div>
-              <button onClick={sendAi} className="w-full text-xs py-1.5 rounded-lg font-semibold flex items-center justify-center gap-1.5"
-                style={{ background: dark ? 'rgba(34,197,94,0.2)' : 'rgba(22,163,74,0.12)', color: '#16a34a' }}>
-                <BarChart2 size={12} /> Tahlil qilish
+        {/* Filter tabs */}
+        <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm ${card}`}>
+          <div className="flex flex-col gap-1">
+            {(['all', 'moving', 'stopped', 'offline'] as const).map(f => (
+              <button
+                key={f}
+                onClick={() => setVehicleFilter(f)}
+                className="text-left text-xs px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-2"
+                style={{
+                  background: vehicleFilter === f
+                    ? (f === 'all' ? '#2563eb' : STATUS_CFG[f]?.color ?? '#2563eb') + '22'
+                    : 'transparent',
+                  color: vehicleFilter === f
+                    ? (f === 'all' ? '#2563eb' : STATUS_CFG[f]?.color)
+                    : (dark ? '#94a3b8' : '#64748b'),
+                }}
+              >
+                <div className="w-2 h-2 rounded-full" style={{
+                  background: f === 'all' ? '#2563eb' : STATUS_CFG[f]?.dot ?? '#94a3b8'
+                }} />
+                {f === 'all' ? 'Barchasi' : STATUS_CFG[f]?.label}
+                <span className="ml-auto font-bold" style={{ fontSize: 10 }}>
+                  {f === 'all' ? vehicles.length
+                    : vehicles.filter(v => v.status === f).length}
+                </span>
               </button>
-            </div>
-
-            <div className="px-3 pb-3">
-              <div className={`text-xs font-semibold mb-1.5 ${sub}`}>Tez tavsiyalar</div>
-              {[
-                "Temiryo'l — darhol tekshiruv",
-                'Mustaqillik — qo\'shimcha mashina',
-                'Bahor MFY — namunaviy zona',
-              ].map((t, i) => (
-                <button key={i} className="w-full text-left text-xs px-2 py-1.5 rounded-lg mb-1 flex items-center gap-2 transition-all hover:opacity-80"
-                  style={{ background: dark ? 'rgba(34,197,94,0.1)' : 'rgba(22,163,74,0.07)', color: dark ? '#86efac' : '#15803d' }}>
-                  <span className="text-green-500 flex-shrink-0">›</span> {t}
-                </button>
-              ))}
-            </div>
+            ))}
           </div>
+        </div>
 
-          {/* Layers panel */}
-          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
-            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
-              <Filter size={11} className="text-green-600" /> Qatlamlar
-            </div>
-            {LAYERS.map(l => (
-              <div key={l.key} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
-                <div className="flex items-center gap-2">
-                  <div className="w-2.5 h-2.5 rounded-sm" style={{ background: l.color, opacity: activeLayer === l.key ? 1 : 0.3 }} />
-                  <span className={`text-xs ${activeLayer === l.key ? txt : sub}`}>{l.label}</span>
-                </div>
-                <button onClick={() => setActiveLayer(l.key)}
-                  className="w-7 h-4 rounded-full flex items-center transition-all"
-                  style={{ background: activeLayer === l.key ? '#16a34a' : (dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0'), paddingLeft: activeLayer === l.key ? 14 : 2 }}>
-                  <div className="w-3 h-3 rounded-full bg-white shadow-sm" />
+        {/* Vehicle list */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 overflow-auto ${card}`}>
+          <div className="flex flex-col divide-y" style={{
+            borderColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'
+          }}>
+            {filtered.length === 0 ? (
+              <div className={`p-4 text-center text-xs ${sub}`}>Mashina topilmadi</div>
+            ) : filtered.map(v => {
+              const cfg = STATUS_CFG[v.status]
+              const isSelected = Number(v.id) === selectedVehicleId
+              return (
+                <button
+                  key={v.id}
+                  onClick={() => setSelectedVehicleId(isSelected ? null : Number(v.id))}
+                  className="flex items-center gap-2 px-3 py-2 text-left transition-all"
+                  style={{
+                    background: isSelected
+                      ? (dark ? 'rgba(37,99,235,0.15)' : 'rgba(37,99,235,0.08)')
+                      : 'transparent',
+                  }}
+                >
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.dot }} />
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-xs font-semibold truncate ${txt}`}>{v.name}</div>
+                    <div className={`text-xs ${sub}`} style={{ fontSize: 10 }}>
+                      {cfg.label} · {v.speed.toFixed(0)} km/h
+                    </div>
+                  </div>
                 </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ CENTER: Xarita ═══ */}
+      <div className="flex-1 min-w-0 flex flex-col gap-3">
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1 relative ${card}`}
+          style={{ minHeight: 400 }}>
+          <ModuleMap
+            markers={markers}
+            selectedId={selectedVehicleId}
+            onSelect={setSelectedVehicleId}
+          />
+
+          {/* Status legend */}
+          <div className="absolute bottom-2 left-2 flex gap-2 pointer-events-none" style={{ zIndex: 10 }}>
+            {Object.entries(STATUS_CFG).map(([k, v]) => (
+              <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                style={{ background: dark ? 'rgba(15,23,42,0.8)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
+                <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.label}</span>
               </div>
             ))}
           </div>
 
-          {/* Mashina holati */}
-          <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
-            <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
-              <Trash2 size={11} className="text-green-600" /> Mashina holati
+          {/* Real-time indicator */}
+          <div className="absolute top-2 left-2 pointer-events-none" style={{ zIndex: 10 }}>
+            <div style={{
+              background: dark ? 'rgba(15,23,42,0.85)' : 'rgba(255,255,255,0.9)',
+              borderRadius: 8, padding: '4px 10px', fontSize: 10,
+              color: connected ? '#22c55e' : '#f59e0b',
+              border: `1px solid ${connected ? '#22c55e33' : '#f59e0b33'}`,
+            }}>
+              {connected ? `● Real-time · ${vehicles.length} mashina` : '○ Ulanmoqda...'}
             </div>
-            {[
-              { label: 'Ishlayapti', val: '11', color: '#22c55e' },
-              { label: 'Bazada', val: '3', color: '#3b82f6' },
-              { label: 'Ta\'mirda', val: '2', color: '#f59e0b' },
-              { label: 'Aloqa yo\'q', val: '1', color: '#ef4444' },
-            ].map(s => (
-              <div key={s.label} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
-                <div className="flex items-center gap-1.5">
-                  <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
-                  <span className={`text-xs ${sub}`}>{s.label}</span>
-                </div>
-                <span className={`text-xs font-bold ${txt}`}>{s.val}</span>
-              </div>
-            ))}
           </div>
+        </div>
+      </div>
+
+      {/* ═══ RIGHT: Tanlangan mashina detail ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+        {selectedVehicle ? (() => {
+          const cfg = STATUS_CFG[selectedVehicle.status]
+          const lastSeen = selectedVehicle.lastUpdate > 0
+            ? new Date(selectedVehicle.lastUpdate * 1000).toLocaleString('uz-UZ')
+            : "Noma'lum"
+          return (
+            <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
+              style={{ borderColor: cfg.dot + '44' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <Truck size={16} style={{ color: cfg.color }} />
+                <div className={`text-sm font-bold flex-1 truncate ${txt}`}>
+                  {selectedVehicle.name}
+                </div>
+                <span className="text-xs px-2 py-0.5 rounded-full font-semibold"
+                  style={{ background: cfg.color + '22', color: cfg.color }}>
+                  {cfg.label}
+                </span>
+              </div>
+              <div className="flex flex-col gap-2">
+                {[
+                  ['Tezlik', `${selectedVehicle.speed.toFixed(0)} km/h`],
+                  ['Kenglik', selectedVehicle.lat.toFixed(5)],
+                  ['Uzunlik', selectedVehicle.lon.toFixed(5)],
+                  ['Oxirgi signal', lastSeen],
+                ].map(([l, v]) => (
+                  <div key={l} className={`flex justify-between text-xs py-1.5 border-b last:border-0 ${divider}`}>
+                    <span className={sub}>{l}</span>
+                    <span className={`font-semibold ${txt}`}>{v}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })() : (
+          <div className={`backdrop-blur-md border rounded-xl p-6 shadow-sm text-center ${card}`}>
+            <Truck size={24} style={{ color: dark ? '#475569' : '#94a3b8', margin: '0 auto 8px' }} />
+            <p className={`text-xs ${sub}`}>Mashina tanlang</p>
+          </div>
+        )}
+
+        {/* Umumiy statistika */}
+        <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+          <div className={`text-xs font-semibold mb-2 ${txt}`}>Umumiy statistika</div>
+          {[
+            ['Jami mashinalar', vehicles.length],
+            ['Harakatda', movingCount],
+            ["To'xtagan", stoppedCount],
+            ["Aloqa yo'q", offlineCount],
+          ].map(([l, v]) => (
+            <div key={String(l)} className={`flex justify-between text-xs py-1.5 border-b last:border-0 ${divider}`}>
+              <span className={sub}>{l}</span>
+              <span className={`font-semibold ${txt}`}>{v}</span>
+            </div>
+          ))}
         </div>
       </div>
     </div>
