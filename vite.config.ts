@@ -13,6 +13,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      '/hubs': {
+        target: 'http://localhost:50965',
+        changeOrigin: true,
+        secure: false,
+        ws: true,          // ← SignalR WebSocket uchun zarur!
+      },
     },
   },
 })

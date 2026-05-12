@@ -99,6 +99,7 @@ const SIDE_GROUPS: SideGroup[] = [
       { label: "Ko'chalar",          to: '/settings/streets',       navKey: 'settings-streets' },
       { label: 'Yo\'l qoplamalari',  to: '/settings/road-types',   navKey: 'settings-road-types' },
       { label: 'Telegram bot',       to: '/settings/telegram',      navKey: 'settings-telegram' },
+      { label: 'Wialon GPS',         to: '/settings/wialon',        navKey: 'settings-wialon' },
       { label: 'Hudud toifalari',    to: '/settings/categories',    navKey: 'settings-categories' },
       { label: "O'zgarishlar tarixi", to: '/settings/history',      navKey: 'settings-history' },
       { label: "Ma'lumotlar hajmi",  to: '/settings/storage',       navKey: 'settings-storage' },
