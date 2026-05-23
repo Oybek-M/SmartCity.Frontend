@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   TreePine, Bot, Users, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight,
-  DollarSign, Hammer,
+  DollarSign, Hammer, ShieldCheck, Leaf, Info, Search,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import ModuleMap from '../components/ModuleMap'
@@ -40,11 +40,318 @@ const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
   kechikish:   { dot: '#ef4444', bg: '#fef2f2', text: 'Kechikish'   },
 }
 
+// ── Kesilmaydigan daraxtlar (Ekologiya) ───────────────────────────────────────
+interface Tree {
+  id: number
+  tur: string           // Daraxt turi (Chinor, Terak va h.k.)
+  joylashuv: string     // Manzil
+  yosh: number          // Taxminiy yosh (yil)
+  balandlik: string     // Balandlik (m)
+  qalinlik: string      // Gavda qalinligi (sm)
+  holat: 'sog\'lom' | 'xavf ostida' | 'kasalmand' | 'yo\'q qilingan'
+  sabab: string         // Himoya sababi
+  raqam: string         // Ekologiya raqami
+  coords: [number, number]
+}
+
+const TREES: Tree[] = [
+  { id: 1,  tur: 'Chinor (Platanus orientalis)', joylashuv: 'Markaziy park, sektor A-3',   yosh: 180, balandlik: '28m',  qalinlik: '240sm', holat: "sog'lom",     sabab: "Tarixiy meros daraxti — 1840-yillar. Toshkent xon bog'idan ko'chirilgan.", raqam: 'EKO-001', coords: [40.7683, 72.3523] as [number,number] },
+  { id: 2,  tur: 'Terak (Populus nigra)',         joylashuv: "Navro'z ko'chasi, 14-uy yonida",yosh: 95, balandlik: '32m',  qalinlik: '110sm', holat: 'xavf ostida', sabab: "Ko'cha kengaytirilmoqda. Himoya nizomi bo'yicha 5 metr chegarada kesish taqiqlangan.", raqam: 'EKO-002', coords: [40.7720, 72.3455] as [number,number] },
+  { id: 3,  tur: 'Tut (Morus alba)',              joylashuv: "Bobur ko'chasi, 7-maktab hovlisi", yosh: 120, balandlik: '18m', qalinlik: '160sm', holat: "sog'lom",   sabab: 'Maktab tarixiy daraxti. O\'quvchilar tomonidan asrlar bo\'yi parvarishlangan.', raqam: 'EKO-003', coords: [40.7648, 72.3588] as [number,number] },
+  { id: 4,  tur: 'Archa (Juniperus)',             joylashuv: 'Mustaqillik xiyoboni, alley 2',  yosh: 60,  balandlik: '12m',  qalinlik: '45sm',  holat: 'kasalmand', sabab: "Xiyobon yashil zoni. Ekologik balans saqlovchi. Kasallik bilan davolanmoqda.", raqam: 'EKO-004', coords: [40.7735, 72.3602] as [number,number] },
+  { id: 5,  tur: 'Yong\'oq (Juglans regia)',     joylashuv: "Bahor MFY, 3-ko'cha burchagi",  yosh: 85,  balandlik: '15m',  qalinlik: '95sm',  holat: "sog'lom",    sabab: "Mahalla aholisi uchun oziq-ovqat manbai. Mahalla kengashi tomonidan himoya ostiga olingan.", raqam: 'EKO-005', coords: [40.7700, 72.3552] as [number,number] },
+  { id: 6,  tur: 'Terak (Populus alba)',          joylashuv: "Temiryo'l MFY, yo'l chetida",   yosh: 70,  balandlik: '25m',  qalinlik: '88sm',  holat: "sog'lom",    sabab: 'Shamol va chang to\'suvchi muhofaza qatori daraxti. Ekologik bufer zonasi.', raqam: 'EKO-006', coords: [40.7705, 72.3475] as [number,number] },
+  { id: 7,  tur: 'Chinor (Platanus orientalis)', joylashuv: 'Yoshlik mahallasi, park maydon',  yosh: 200, balandlik: '35m',  qalinlik: '290sm', holat: "sog'lom",    sabab: "Viloyatning eng qadimiy daraxti. Davlat muhofazasida. UNESCO meros ro'yxatiga kiritish tavsiya qilingan.", raqam: 'EKO-007', coords: [40.7718, 72.3650] as [number,number] },
+  { id: 8,  tur: 'Gilos (Prunus avium)',          joylashuv: 'Guliston MFY, poliklinika yoni', yosh: 45,  balandlik: '10m',  qalinlik: '40sm',  holat: 'xavf ostida', sabab: "Poliklinika qurilishi hajmi kengaytirilsa tahdid tug'diradi. Vaqtincha himoya maqomi.", raqam: 'EKO-008', coords: [40.7660, 72.3640] as [number,number] },
+  { id: 9,  tur: 'Tok (Vitis vinifera)',          joylashuv: "Navbahor ko'chasi, 22-uy",      yosh: 55,  balandlik: '8m',   qalinlik: '35sm',  holat: "sog'lom",    sabab: "100 yillik tok nav. Botanical nadir nav sifatida Andijon Botanika bog'i tomonidan qayd etilgan.", raqam: 'EKO-009', coords: [40.7688, 72.3707] as [number,number] },
+  { id: 10, tur: 'Zarang (Acer platanoides)',    joylashuv: "Bobur xiyoboni, alley kirishi",  yosh: 50,  balandlik: '14m',  qalinlik: '60sm',  holat: 'yo\'q qilingan', sabab: "2024-yil noyabr: ruxsatsiz kesib tashlangan. Jinoiy ish qo'zg'atilgan, mas'ullar jazolanmoqda.", raqam: 'EKO-010', coords: [40.7650, 72.3592] as [number,number] },
+]
+
+const TREE_HOLAT: Record<string, { dot: string; bg: string; text: string }> = {
+  "sog'lom":      { dot: '#22c55e', bg: '#f0fdf4', text: "Sog'lom"      },
+  'xavf ostida':  { dot: '#f59e0b', bg: '#fffbeb', text: 'Xavf ostida'  },
+  'kasalmand':    { dot: '#f97316', bg: '#fff7ed', text: 'Kasalmand'     },
+  "yo'q qilingan": { dot: '#ef4444', bg: '#fef2f2', text: "Yo'q qilingan" },
+}
+
+// ── Daraxtlar Tab ────────────────────────────────────────────────────────────
+function DaraxtlarTab({ dark, card, txt, sub, divider }: {
+  dark: boolean; card: string; txt: string; sub: string; divider: string
+}) {
+  const [selectedTree, setSelectedTree] = useState<number | null>(null)
+  const [filterHolat, setFilterHolat]   = useState('barchasi')
+  const [search, setSearch]             = useState('')
+
+  const filtered = TREES.filter(t => {
+    const matchHolat  = filterHolat === 'barchasi' || t.holat === filterHolat
+    const matchSearch = search === '' ||
+      t.tur.toLowerCase().includes(search.toLowerCase()) ||
+      t.joylashuv.toLowerCase().includes(search.toLowerCase()) ||
+      t.raqam.toLowerCase().includes(search.toLowerCase())
+    return matchHolat && matchSearch
+  })
+
+  const selected = TREES.find(t => t.id === selectedTree) ?? null
+
+  const kpi = [
+    { label: 'Jami daraxt',   val: TREES.length,                                          color: '#16a34a', bg: dark ? 'rgba(22,163,74,0.15)'  : '#f0fdf4' },
+    { label: "Sog'lom",       val: TREES.filter(t => t.holat === "sog'lom").length,        color: '#22c55e', bg: dark ? 'rgba(34,197,94,0.12)'  : '#f0fdf4' },
+    { label: 'Xavf ostida',   val: TREES.filter(t => t.holat === 'xavf ostida').length,    color: '#f59e0b', bg: dark ? 'rgba(245,158,11,0.15)' : '#fffbeb' },
+    { label: 'Kasalmand',     val: TREES.filter(t => t.holat === 'kasalmand').length,      color: '#f97316', bg: dark ? 'rgba(249,115,22,0.15)' : '#fff7ed' },
+    { label: "Yo'q qilingan", val: TREES.filter(t => t.holat === "yo'q qilingan").length,  color: '#ef4444', bg: dark ? 'rgba(239,68,68,0.15)'  : '#fef2f2' },
+  ]
+
+  const treeMarkers = TREES.map(t => ({
+    id:             t.id,
+    coords:         t.coords,
+    color:          TREE_HOLAT[t.holat].dot,
+    label:          `${t.raqam}: ${t.tur.split(' ')[0]}`,
+    balloonContent: `${t.raqam} — ${t.tur} (${t.yosh} yil)`,
+  }))
+
+  return (
+    <>
+      {/* ═══ LEFT: KPI cards + daraxtlar ro'yxati ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-2 overflow-auto">
+        {kpi.map(k => (
+          <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg }}>
+              <ShieldCheck size={14} style={{ color: k.color }} />
+            </div>
+            <div>
+              <div className="text-lg font-bold leading-none" style={{ color: k.color }}>{k.val}</div>
+              <div className={`text-xs mt-0.5 ${sub}`}>{k.label}</div>
+            </div>
+          </div>
+        ))}
+
+        <div className={`backdrop-blur-md border rounded-xl p-2 shadow-sm flex-1 overflow-auto ${card}`}>
+          <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+            <Leaf size={11} className="text-green-600" /> Daraxtlar ro'yxati
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {TREES.map(t => {
+              const cfg = TREE_HOLAT[t.holat]
+              return (
+                <button key={t.id}
+                  onClick={() => setSelectedTree(t.id === selectedTree ? null : t.id)}
+                  className={`flex items-center gap-2 text-left px-2 py-1.5 rounded-lg transition-all ${
+                    selectedTree === t.id
+                      ? 'ring-1 ring-green-500/40'
+                      : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                  }`}
+                  style={{ background: selectedTree === t.id ? (dark ? 'rgba(22,163,74,0.12)' : '#f0fdf4') : undefined }}>
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.dot }} />
+                  <div className="flex-1 min-w-0">
+                    <div className={`font-semibold truncate ${txt}`} style={{ fontSize: 10.5 }}>
+                      {t.tur.split('(')[0].trim()}
+                    </div>
+                    <div className={`${sub} truncate`} style={{ fontSize: 9.5 }}>{t.raqam} · {t.yosh} yil</div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ CENTER: filter + xarita + jadval ═══ */}
+      <div className="flex-1 min-w-0 flex flex-col gap-2">
+        {/* Filter bar */}
+        <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex flex-wrap items-center gap-2 ${card}`}>
+          <div className="flex items-center gap-1.5 flex-1 min-w-28 border rounded-lg px-2 py-1"
+            style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)', background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.02)' }}>
+            <Search size={11} className={sub} />
+            <input
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              placeholder="Tur, manzil, raqam..."
+              className={`flex-1 text-xs bg-transparent focus:outline-none ${txt}`}
+            />
+          </div>
+          <div className={`w-px h-4 ${dark ? 'bg-slate-600' : 'bg-slate-200'}`} />
+          {(['barchasi', "sog'lom", 'xavf ostida', 'kasalmand', "yo'q qilingan"] as const).map(h => (
+            <button key={h}
+              onClick={() => setFilterHolat(h)}
+              className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+              style={{
+                background: filterHolat === h
+                  ? (h === 'barchasi' ? '#16a34a' : (TREE_HOLAT[h]?.dot ?? '#16a34a'))
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+              }}>
+              {h === 'barchasi' ? 'Barchasi' : TREE_HOLAT[h].text}
+            </button>
+          ))}
+        </div>
+
+        {/* Xarita */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-shrink-0 relative ${card}`} style={{ height: 200 }}>
+          <ModuleMap markers={treeMarkers} selectedId={selectedTree} onSelect={setSelectedTree} />
+          <div className="absolute bottom-2 left-2 flex gap-1.5 flex-wrap pointer-events-none" style={{ zIndex: 10 }}>
+            {Object.entries(TREE_HOLAT).map(([k, v]) => (
+              <div key={k} className="flex items-center gap-1 px-1.5 py-0.5 rounded"
+                style={{ background: dark ? 'rgba(15,23,42,0.82)' : 'rgba(255,255,255,0.9)', fontSize: 9.5 }}>
+                <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                <span style={{ color: dark ? '#cbd5e1' : '#475569' }}>{v.text}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Jadval */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1 ${card}`}>
+          <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
+            <ShieldCheck size={13} className="text-green-600" /> Himoya ostidagi daraxtlar
+            <span className={`ml-auto ${sub}`}>{filtered.length} ta</span>
+          </div>
+          <div className="overflow-auto" style={{ maxHeight: 220 }}>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className={`border-b ${divider}`}>
+                  {['Raqam', 'Tur', 'Yosh', 'Holat', 'Joylashuv'].map(h => (
+                    <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(t => {
+                  const cfg = TREE_HOLAT[t.holat]
+                  return (
+                    <tr key={t.id}
+                      onClick={() => setSelectedTree(t.id === selectedTree ? null : t.id)}
+                      className={`border-b cursor-pointer transition-colors ${divider} ${
+                        selectedTree === t.id
+                          ? 'bg-green-500/10'
+                          : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                      }`}>
+                      <td className="px-3 py-2 font-mono font-semibold text-green-600" style={{ fontSize: 10 }}>{t.raqam}</td>
+                      <td className={`px-3 py-2 font-medium ${txt}`} style={{ fontSize: 10.5 }}>{t.tur}</td>
+                      <td className={`px-3 py-2 ${sub}`}>{t.yosh} yil</td>
+                      <td className="px-3 py-2">
+                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
+                          style={{ background: cfg.bg, color: cfg.dot }}>
+                          {cfg.text}
+                        </span>
+                      </td>
+                      <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{t.joylashuv}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ RIGHT: tanlangan daraxt ma'lumoti ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-2">
+        {selected ? (
+          <>
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}
+              style={{ borderColor: TREE_HOLAT[selected.holat].dot + '55' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ background: TREE_HOLAT[selected.holat].bg }}>
+                  <Leaf size={20} style={{ color: TREE_HOLAT[selected.holat].dot }} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className={`text-xs font-bold ${txt}`} style={{ lineHeight: 1.35 }}>
+                    {selected.tur.split('(')[0].trim()}
+                  </div>
+                  <div className="text-xs italic" style={{ color: TREE_HOLAT[selected.holat].dot, fontSize: 9.5 }}>
+                    {selected.tur.match(/\(([^)]+)\)/)?.[1] ?? ''}
+                  </div>
+                </div>
+              </div>
+
+              <div className="text-xs font-mono font-bold mb-2 px-2 py-1 rounded-lg"
+                style={{ background: dark ? 'rgba(22,163,74,0.12)' : '#f0fdf4', color: '#16a34a' }}>
+                📋 {selected.raqam}
+              </div>
+
+              <div className="mb-3">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold"
+                  style={{ background: TREE_HOLAT[selected.holat].bg, color: TREE_HOLAT[selected.holat].dot }}>
+                  <div className="w-1.5 h-1.5 rounded-full" style={{ background: TREE_HOLAT[selected.holat].dot }} />
+                  {TREE_HOLAT[selected.holat].text}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-1.5 mb-3">
+                {[
+                  ['Yoshi',     `${selected.yosh} yil`],
+                  ['Balandlik', selected.balandlik],
+                  ['Qalinlik',  selected.qalinlik],
+                  ['Joylashuv', selected.joylashuv],
+                ].map(([l, v]) => (
+                  <div key={String(l)} className={`p-1.5 rounded-lg ${dark ? 'bg-white/5' : 'bg-slate-50'}`}>
+                    <div className={`${sub}`} style={{ fontSize: 9.5 }}>{l}</div>
+                    <div className={`font-semibold ${txt}`} style={{ fontSize: 10.5 }}>{v}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className={`text-xs font-semibold mb-1.5 flex items-center gap-1 ${txt}`}>
+                <Info size={10} className="text-green-600" /> Himoya sababi
+              </div>
+              <div className={`text-xs leading-relaxed p-2 rounded-lg ${dark ? 'bg-white/5' : 'bg-slate-50'} ${sub}`}>
+                {selected.sabab}
+              </div>
+
+              <div className={`mt-3 pt-2 border-t ${divider}`}>
+                <div className={`font-mono text-xs ${sub}`}>
+                  <div>Lat: {selected.coords[0].toFixed(4)}</div>
+                  <div>Lon: {selected.coords[1].toFixed(4)}</div>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className={`backdrop-blur-md border rounded-xl p-5 shadow-sm flex flex-col items-center justify-center gap-3 ${card}`}
+            style={{ minHeight: 220 }}>
+            <div className="w-14 h-14 rounded-2xl flex items-center justify-center"
+              style={{ background: dark ? 'rgba(22,163,74,0.12)' : '#f0fdf4' }}>
+              <ShieldCheck size={26} style={{ color: '#16a34a', opacity: 0.55 }} />
+            </div>
+            <div className={`text-xs text-center ${sub}`}>
+              Daraxt tanlang<br />batafsil ma'lumot ko'rish uchun
+            </div>
+          </div>
+        )}
+
+        {/* Ekologiya hisoboti */}
+        <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+          <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+            <Leaf size={11} className="text-green-600" /> Ekologiya hisoboti
+          </div>
+          {Object.entries(TREE_HOLAT).map(([k, v]) => {
+            const cnt = TREES.filter(t => t.holat === k).length
+            return (
+              <div key={k} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                <div className="flex items-center gap-1.5">
+                  <div className="w-2 h-2 rounded-full" style={{ background: v.dot }} />
+                  <span className={`text-xs ${sub}`}>{v.text}</span>
+                </div>
+                <span className={`text-xs font-bold ${txt}`}>{cnt}</span>
+              </div>
+            )
+          })}
+          <div className={`mt-2 pt-2 border-t text-xs text-center ${divider} ${sub}`}>
+            Jami: <span className={`font-bold ${txt}`}>{TREES.length}</span> ta himoyalangan
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function ObodonlashtirishPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
+  const [activeTab, setActiveTab]     = useState<'loyihalar' | 'daraxtlar'>('loyihalar')
   const [selectedId, setSelectedId]   = useState<number | null>(null)
   const [activeLayer, setActiveLayer] = useState('loyihalar')
   const [aiInput, setAiInput]         = useState('')
@@ -118,31 +425,71 @@ export default function ObodonlashtirishPage() {
         ))}
 
         <div className="flex items-center gap-1 ml-auto">
-          {['barchasi', 'jarayonda', 'kechikish', 'tugatilgan', 'rejalashgan'].map(h => (
-            <button key={h}
-              onClick={() => setFilterHolat(h)}
-              className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+          {/* Tab switcher */}
+          <div className="flex items-center gap-1 mr-2">
+            <button
+              onClick={() => setActiveTab('loyihalar')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1"
               style={{
-                background: filterHolat === h
-                  ? (h === 'barchasi' ? '#3b82f6' : HOLAT_CLR[h]?.dot ?? '#3b82f6')
+                background: activeTab === 'loyihalar' ? '#3b82f6'
                   : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
-                color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                color: activeTab === 'loyihalar' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
               }}
             >
-              {h === 'barchasi' ? 'Barchasi' :
-               h === 'jarayonda' ? '🔵 Jarayonda' :
-               h === 'kechikish' ? '🔴 Kechikish' :
-               h === 'tugatilgan' ? '🟢 Tugadi' : '🟣 Rejalashgan'}
+              <Hammer size={11} /> Loyihalar
             </button>
-          ))}
-          <button className="text-xs px-2.5 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1"
-            style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
-            <Filter size={12} /> Filtr
-          </button>
+            <button
+              onClick={() => setActiveTab('daraxtlar')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1"
+              style={{
+                background: activeTab === 'daraxtlar' ? '#16a34a'
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: activeTab === 'daraxtlar' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+              }}
+            >
+              <Leaf size={11} /> Daraxtlar
+              <span className="text-xs px-1 rounded-full"
+                style={{ background: activeTab === 'daraxtlar' ? 'rgba(255,255,255,0.25)' : 'transparent', fontSize: 9 }}>
+                {TREES.length}
+              </span>
+            </button>
+          </div>
+
+          {/* Loyihalar filter (only in loyihalar tab) */}
+          {activeTab === 'loyihalar' && (
+            <>
+              {['barchasi', 'jarayonda', 'kechikish', 'tugatilgan', 'rejalashgan'].map(h => (
+                <button key={h}
+                  onClick={() => setFilterHolat(h)}
+                  className="text-xs px-2.5 py-1 rounded-lg font-medium transition-all"
+                  style={{
+                    background: filterHolat === h
+                      ? (h === 'barchasi' ? '#3b82f6' : HOLAT_CLR[h]?.dot ?? '#3b82f6')
+                      : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                    color: filterHolat === h ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                  }}
+                >
+                  {h === 'barchasi' ? 'Barchasi' :
+                   h === 'jarayonda' ? '🔵 Jarayonda' :
+                   h === 'kechikish' ? '🔴 Kechikish' :
+                   h === 'tugatilgan' ? '🟢 Tugadi' : '🟣 Rejalashgan'}
+                </button>
+              ))}
+              <button className="text-xs px-2.5 py-1 rounded-lg font-medium text-slate-500 dark:text-slate-400 flex items-center gap-1"
+                style={{ background: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
+                <Filter size={12} /> Filtr
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* ── 3-column body ── */}
+      {/* ── Body ── */}
+      {activeTab === 'daraxtlar' ? (
+        <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+          <DaraxtlarTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
+        </div>
+      ) : (
       <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
 
         {/* ═══ LEFT PANEL ═══ */}
@@ -511,6 +858,7 @@ export default function ObodonlashtirishPage() {
           </div>
         </div>
       </div>
+      )}
     </div>
   )
 }
