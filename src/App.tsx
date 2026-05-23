@@ -19,9 +19,10 @@ import SettingsPlaceholderPage from './pages/SettingsPlaceholderPage'
 import WialonSettingsPage from './pages/WialonSettingsPage'
 import ModulesPage from './pages/ModulesPage'
 import IssiqlikNazoratPage from './pages/IssiqlikNazoratPage'
-import UylarNazoratPage from './pages/UylarNazoratPage'
 import TozaHududPage from './pages/TozaHududPage'
 import ObodonlashtirishPage from './pages/ObodonlashtirishPage'
+import InfratuzilmaPage from './pages/InfratuzilmaPage'
+import AtrOfMuhitPage from './pages/AtrOfMuhitPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -57,9 +58,10 @@ export default function App() {
             <Route path="alerts"         element={<AlertsPage />} />
             <Route path="reports"        element={<ReportsPage />} />
             <Route path="issiqlik-nazorati" element={<IssiqlikNazoratPage />} />
-            <Route path="uylar-nazorati"    element={<UylarNazoratPage />} />
             <Route path="toza-hudud"        element={<TozaHududPage />} />
             <Route path="obodonlashtirish"  element={<ObodonlashtirishPage />} />
+            <Route path="infratuzilma"      element={<InfratuzilmaPage />} />
+            <Route path="atrof-muhit"       element={<AtrOfMuhitPage />} />
             <Route
               path="users"
               element={

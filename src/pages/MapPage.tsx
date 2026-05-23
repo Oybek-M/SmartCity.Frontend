@@ -19,35 +19,49 @@ interface MapMarker {
 
 // ── Status config ─────────────────────────────────────────────────────────
 const STATUS_CFG = {
-  ok:         { label: "Yaxshi",    color: '#16a34a', bg: '#dcfce7', border: '#86efac', icon: CheckCircle },
-  warning:    { label: "Ogoh",      color: '#d97706', bg: '#fef3c7', border: '#fcd34d', icon: AlertTriangle },
-  critical:   { label: "Kritik",    color: '#dc2626', bg: '#fee2e2', border: '#fca5a5', icon: XCircle },
-  'no-sensors': { label: "Sensor yo'q", color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1', icon: MinusCircle },
+  ok:           { label: "Yaxshi",       color: '#16a34a', bg: '#dcfce7', border: '#86efac', icon: CheckCircle },
+  warning:      { label: "Ogoh",         color: '#d97706', bg: '#fef3c7', border: '#fcd34d', icon: AlertTriangle },
+  critical:     { label: "Kritik",       color: '#dc2626', bg: '#fee2e2', border: '#fca5a5', icon: XCircle },
+  'no-sensors': { label: "Sensor yo'q",  color: '#64748b', bg: '#f1f5f9', border: '#cbd5e1', icon: MinusCircle },
 }
 
-// ── Yandex Maps loader ────────────────────────────────────────────────────
-declare global {
-  interface Window {
-    ymaps3: any
-  }
-}
+// ── Yandex Maps 2.1 loader (API key talab qilmaydi) ──────────────────────
+// Bir xil script ID — ModuleMap bilan parallel yashaydi
+const YMAPS2_SCRIPT_ID = 'ymaps-2-script'
+const YMAPS2_SRC       = 'https://api-maps.yandex.ru/2.1/?lang=uz_UZ&mode=release'
 
-function loadYmaps(apiKey: string): Promise<void> {
+function loadYmaps2(): Promise<void> {
   return new Promise((resolve, reject) => {
-    if (window.ymaps3) { resolve(); return }
-    const existing = document.querySelector('script[data-ymaps]')
+    const win = window as any
+    if (win.ymaps?.Map) { win.ymaps.ready(resolve); return }
+    const existing = document.getElementById(YMAPS2_SCRIPT_ID)
     if (existing) {
-      existing.addEventListener('load', () => resolve())
+      existing.addEventListener('load', () => win.ymaps.ready(resolve))
+      existing.addEventListener('error', () => reject(new Error('Yandex Maps 2.1 yuklanmadi')))
       return
     }
-    const script = document.createElement('script')
-    script.setAttribute('data-ymaps', 'true')
-    script.src = `https://api-maps.yandex.ru/v3/?lang=uz_UZ&apikey=${apiKey}`
-    script.async = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error('Yandex Maps yuklanmadi'))
-    document.head.appendChild(script)
+    const s = document.createElement('script')
+    s.id   = YMAPS2_SCRIPT_ID
+    s.src  = YMAPS2_SRC
+    s.async = true
+    s.onload  = () => win.ymaps.ready(resolve)
+    s.onerror = () => reject(new Error('Yandex Maps 2.1 yuklanmadi'))
+    document.head.appendChild(s)
   })
+}
+
+// ── Sensor marker SVG (rangli doira + sensor counts) ─────────────────────
+function makeSensorSvg(color: string, online: number, total: number): string {
+  const text = `${online}/${total}`
+  const fs   = text.length > 4 ? 9 : text.length > 3 ? 10 : 12
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44">` +
+    `<circle cx="22" cy="22" r="18" fill="${color}" stroke="white" stroke-width="3" ` +
+    `style="filter:drop-shadow(0 2px 4px rgba(0,0,0,0.25))"/>` +
+    `<text x="22" y="${22 + fs * 0.4}" text-anchor="middle" fill="white" ` +
+    `font-size="${fs}" font-weight="700" font-family="Arial,sans-serif">${text}</text>` +
+    `</svg>`
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg)
 }
 
 // ── Main component ────────────────────────────────────────────────────────
@@ -58,14 +72,12 @@ export default function MapPage() {
 
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef  = useRef<any>(null)
-  const markersRef      = useRef<any[]>([])
+  const placemarkRef    = useRef<any[]>([])
 
-  const [selected, setSelected] = useState<MapMarker | null>(null)
-  const [mapsReady, setMapsReady] = useState(false)
-  const [mapsError, setMapsError] = useState<string | null>(null)
+  const [selected,     setSelected]     = useState<MapMarker | null>(null)
+  const [mapsReady,    setMapsReady]    = useState(false)
+  const [mapsError,    setMapsError]    = useState<string | null>(null)
   const [filterStatus, setFilterStatus] = useState<string>('all')
-
-  const apiKey = import.meta.env.VITE_YANDEX_MAPS_KEY || ''
 
   // ── Data fetch ──────────────────────────────────────────────────────────
   const { data: markers = [], isLoading } = useQuery<MapMarker[]>({
@@ -79,91 +91,75 @@ export default function MapPage() {
     ? markers
     : markers.filter(m => m.status === filterStatus)
 
-  // ── Load Yandex Maps ────────────────────────────────────────────────────
+  // ── Load Yandex Maps 2.1 ────────────────────────────────────────────────
   useEffect(() => {
-    if (!apiKey || apiKey === 'your_yandex_maps_api_key_here') {
-      setMapsError('API kalit topilmadi. .env faylida VITE_YANDEX_MAPS_KEY ni to\'ldiring.')
-      return
-    }
-    loadYmaps(apiKey)
-      .then(() => window.ymaps3.ready)
+    loadYmaps2()
       .then(() => setMapsReady(true))
       .catch(err => setMapsError(err.message))
-  }, [apiKey])
+  }, [])
 
   // ── Init map ────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!mapsReady || !mapContainerRef.current || markers.length === 0) return
-    if (mapInstanceRef.current) return // already initialized
+    if (!mapsReady || !mapContainerRef.current || mapInstanceRef.current) return
 
-    const { ymaps3 } = window
-    const { YMap, YMapDefaultSchemeLayer, YMapDefaultFeaturesLayer } = ymaps3
+    const ymaps = (window as any).ymaps
+    const first  = markers.find(m => m.latitude && m.longitude)
+    const center: [number, number] = first
+      ? [first.latitude, first.longitude]
+      : [40.7683, 72.3523] // Andijon
 
-    // Center on first valid marker or Andijan
-    const first = markers[0]
-    const center = first
-      ? [first.longitude, first.latitude]
-      : [72.3523, 40.7683] // Andijan
-
-    const map = new YMap(mapContainerRef.current, {
-      location: { center, zoom: 11 },
-      theme: dark ? 'dark' : 'light',
-    })
-
-    map.addChild(new YMapDefaultSchemeLayer({}))
-    map.addChild(new YMapDefaultFeaturesLayer({}))
+    const map = new ymaps.Map(
+      mapContainerRef.current,
+      { center, zoom: 11, controls: ['zoomControl'] },
+      { suppressMapOpenBlock: true },
+    )
     mapInstanceRef.current = map
 
     return () => {
-      map.destroy?.()
+      try { map.destroy() } catch (_) {}
       mapInstanceRef.current = null
     }
-  }, [mapsReady, markers.length > 0])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapsReady])
 
   // ── Render markers ──────────────────────────────────────────────────────
   const renderMarkers = useCallback(() => {
     if (!mapsReady || !mapInstanceRef.current) return
-    const { ymaps3 } = window
-    const { YMapMarker } = ymaps3
-    const map = mapInstanceRef.current
+    const ymaps = (window as any).ymaps
+    if (!ymaps?.ready) return
 
-    // Remove old markers
-    markersRef.current.forEach(m => map.removeChild(m))
-    markersRef.current = []
+    ymaps.ready(() => {
+      const map = mapInstanceRef.current
+      if (!map) return
 
-    filteredMarkers.forEach(org => {
-      const cfg = STATUS_CFG[org.status]
-      const el = document.createElement('div')
-      el.innerHTML = `
-        <div style="
-          width: 36px; height: 36px; border-radius: 50%;
-          background: ${cfg.color};
-          border: 3px solid white;
-          box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-          display: flex; align-items: center; justify-content: center;
-          cursor: pointer; transition: transform 0.15s;
-          font-size: 14px; font-weight: 700; color: white;
-        " title="${org.name}">
-          ${org.onlineSensors}/${org.totalSensors}
-        </div>
-      `
-      el.style.transform = 'translate(-50%, -100%)'
-      el.addEventListener('mouseenter', () => {
-        const dot = el.querySelector('div') as HTMLDivElement
-        if (dot) dot.style.transform = 'scale(1.2)'
+      // Eski markerlarni o'chirish
+      placemarkRef.current.forEach(p => { try { map.geoObjects.remove(p) } catch (_) {} })
+      placemarkRef.current = []
+
+      filteredMarkers.forEach(org => {
+        if (!org.latitude || !org.longitude) return
+        const cfg    = STATUS_CFG[org.status]
+        const svgUrl = makeSensorSvg(cfg.color, org.onlineSensors, org.totalSensors)
+        const size   = 44
+
+        const pm = new ymaps.Placemark(
+          [org.latitude, org.longitude],
+          {
+            hintContent:    org.name,
+            balloonContent: `${org.name}: ${org.onlineSensors}/${org.totalSensors} sensor`,
+          },
+          {
+            iconLayout:      'default#image',
+            iconImageHref:   svgUrl,
+            iconImageSize:   [size, size],
+            iconImageOffset: [-size / 2, -size],
+          },
+        )
+
+        pm.events.add('click', () => setSelected(s => s?.id === org.id ? null : org))
+        map.geoObjects.add(pm)
+        placemarkRef.current.push(pm)
       })
-      el.addEventListener('mouseleave', () => {
-        const dot = el.querySelector('div') as HTMLDivElement
-        if (dot) dot.style.transform = 'scale(1)'
-      })
-      el.addEventListener('click', () => setSelected(org))
-
-      const marker = new YMapMarker(
-        { coordinates: [org.longitude, org.latitude], draggable: false },
-        el
-      )
-      map.addChild(marker)
-      markersRef.current.push(marker)
     })
   }, [mapsReady, filteredMarkers])
 
@@ -177,10 +173,10 @@ export default function MapPage() {
     'no-sensors': markers.filter(m => m.status === 'no-sensors').length,
   }
 
-  const cardBg     = dark ? 'rgba(12,22,38,0.92)' : 'rgba(255,255,255,0.92)'
-  const borderCol  = dark ? 'rgba(100,140,200,0.14)' : 'rgba(255,255,255,0.7)'
-  const textPri    = dark ? '#e2e8f0' : '#1e3a5f'
-  const textSec    = dark ? '#94a3b8' : '#64748b'
+  const cardBg    = dark ? 'rgba(12,22,38,0.92)' : 'rgba(255,255,255,0.92)'
+  const borderCol = dark ? 'rgba(100,140,200,0.14)' : 'rgba(255,255,255,0.7)'
+  const textPri   = dark ? '#e2e8f0' : '#1e3a5f'
+  const textSec   = dark ? '#94a3b8' : '#64748b'
 
   return (
     <div className="p-6 h-full flex flex-col" style={{ minHeight: 'calc(100vh - 80px)' }}>
@@ -203,7 +199,7 @@ export default function MapPage() {
         {/* Stats badges */}
         <div className="flex items-center gap-2 flex-wrap">
           {(Object.keys(STATUS_CFG) as Array<keyof typeof STATUS_CFG>).map(key => {
-            const cfg = STATUS_CFG[key]
+            const cfg   = STATUS_CFG[key]
             const count = stats[key]
             if (count === 0) return null
             return (
@@ -246,7 +242,8 @@ export default function MapPage() {
 
       {/* ── Map container ── */}
       <div className="flex-1 relative" style={{ minHeight: 500 }}>
-        {/* Map */}
+
+        {/* Map div */}
         <div
           ref={mapContainerRef}
           style={{
@@ -263,10 +260,11 @@ export default function MapPage() {
             position: 'absolute', inset: 0, borderRadius: 16,
             background: cardBg, display: 'flex', alignItems: 'center',
             justifyContent: 'center', flexDirection: 'column', gap: 12,
+            zIndex: 5,
           }}>
             <Layers size={32} style={{ color: textSec, opacity: 0.4 }} />
             <p style={{ fontSize: 14, color: textSec }}>
-              {isLoading ? 'Ma\'lumotlar yuklanmoqda...' : 'Xarita yuklanmoqda...'}
+              {isLoading ? "Ma'lumotlar yuklanmoqda..." : 'Xarita yuklanmoqda...'}
             </p>
           </div>
         )}
@@ -277,28 +275,22 @@ export default function MapPage() {
             position: 'absolute', inset: 0, borderRadius: 16,
             background: cardBg, display: 'flex', alignItems: 'center',
             justifyContent: 'center', flexDirection: 'column', gap: 12,
+            zIndex: 5,
           }}>
             <AlertTriangle size={32} style={{ color: '#dc2626', opacity: 0.6 }} />
             <p style={{ fontSize: 13, color: '#dc2626', textAlign: 'center', maxWidth: 400 }}>
               {mapsError}
             </p>
-            <p style={{ fontSize: 12, color: textSec, textAlign: 'center' }}>
-              Frontend root papkasidagi <code style={{ background: dark ? '#1e293b' : '#f1f5f9', padding: '1px 4px', borderRadius: 4 }}>.env</code> faylga
-              <br />
-              <code style={{ background: dark ? '#1e293b' : '#f1f5f9', padding: '1px 4px', borderRadius: 4 }}>
-                VITE_YANDEX_MAPS_KEY=kalit
-              </code> qo'shing
-            </p>
           </div>
         )}
 
-        {/* No markers with lat/lon */}
+        {/* No markers */}
         {mapsReady && !mapsError && !isLoading && markers.length === 0 && (
           <div style={{
             position: 'absolute', inset: 0, borderRadius: 16,
             background: cardBg, display: 'flex', alignItems: 'center',
             justifyContent: 'center', flexDirection: 'column', gap: 12,
-            pointerEvents: 'none',
+            pointerEvents: 'none', zIndex: 5,
           }}>
             <Map size={40} style={{ color: textSec, opacity: 0.3 }} />
             <p style={{ fontSize: 14, color: textSec }}>
@@ -318,7 +310,6 @@ export default function MapPage() {
             borderRadius: 16,
             boxShadow: '0 8px 32px rgba(0,0,0,0.2)',
             padding: '16px',
-            animation: 'portal-fade-in 0.2s ease',
           }}>
             {/* Close */}
             <button
@@ -338,22 +329,11 @@ export default function MapPage() {
             {(() => {
               const cfg = STATUS_CFG[selected.status]
               return (
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  marginBottom: 10,
-                }}>
-                  <div style={{
-                    width: 10, height: 10, borderRadius: '50%',
-                    background: cfg.color, flexShrink: 0,
-                  }} />
-                  <span style={{ fontSize: 11, fontWeight: 600, color: cfg.color }}>
-                    {cfg.label}
-                  </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}>
+                  <div style={{ width: 10, height: 10, borderRadius: '50%', background: cfg.color, flexShrink: 0 }} />
+                  <span style={{ fontSize: 11, fontWeight: 600, color: cfg.color }}>{cfg.label}</span>
                   {selected.type?.name && (
-                    <span style={{
-                      fontSize: 11, color: textSec,
-                      marginLeft: 'auto', paddingRight: 24,
-                    }}>
+                    <span style={{ fontSize: 11, color: textSec, marginLeft: 'auto', paddingRight: 24 }}>
                       {selected.type.name}
                     </span>
                   )}
@@ -362,30 +342,22 @@ export default function MapPage() {
             })()}
 
             {/* Name */}
-            <p style={{
-              fontSize: 14, fontWeight: 700, color: textPri,
-              margin: '0 0 10px', lineHeight: 1.3,
-            }}>
+            <p style={{ fontSize: 14, fontWeight: 700, color: textPri, margin: '0 0 10px', lineHeight: 1.3 }}>
               {selected.name}
             </p>
 
             {/* Sensor stats */}
-            <div style={{
-              display: 'flex', gap: 10, marginBottom: 14,
-            }}>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 14 }}>
               {[
-                { label: 'Jami', value: selected.totalSensors, color: textSec },
-                { label: 'Online', value: selected.onlineSensors, color: '#16a34a' },
-                { label: 'Offline', value: selected.totalSensors - selected.onlineSensors, color: '#dc2626' },
+                { label: 'Jami',    value: selected.totalSensors,                           color: textSec   },
+                { label: 'Online',  value: selected.onlineSensors,                          color: '#16a34a' },
+                { label: 'Offline', value: selected.totalSensors - selected.onlineSensors,  color: '#dc2626' },
               ].map(s => (
                 <div key={s.label} style={{
-                  flex: 1, textAlign: 'center',
-                  padding: '8px 4px', borderRadius: 10,
+                  flex: 1, textAlign: 'center', padding: '8px 4px', borderRadius: 10,
                   background: dark ? 'rgba(255,255,255,0.04)' : 'rgba(30,58,95,0.04)',
                 }}>
-                  <p style={{ fontSize: 18, fontWeight: 700, color: s.color, margin: 0 }}>
-                    {s.value}
-                  </p>
+                  <p style={{ fontSize: 18, fontWeight: 700, color: s.color, margin: 0 }}>{s.value}</p>
                   <p style={{ fontSize: 10, color: textSec, margin: 0 }}>{s.label}</p>
                 </div>
               ))}
@@ -423,13 +395,13 @@ export default function MapPage() {
           }}>
             {(Object.entries(STATUS_CFG) as [string, typeof STATUS_CFG['ok']][]).map(([key, cfg]) => (
               <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{
-                  width: 10, height: 10, borderRadius: '50%',
-                  background: cfg.color, flexShrink: 0,
-                }} />
+                <div style={{ width: 10, height: 10, borderRadius: '50%', background: cfg.color, flexShrink: 0 }} />
                 <span style={{ fontSize: 11, color: textSec }}>{cfg.label}</span>
               </div>
             ))}
+            <div style={{ borderTop: `1px solid ${borderCol}`, marginTop: 2, paddingTop: 6, fontSize: 10, color: textSec }}>
+              Marker ichida: online/jami sensor
+            </div>
           </div>
         )}
       </div>

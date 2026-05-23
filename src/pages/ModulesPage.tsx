@@ -4,14 +4,12 @@ import { usePermission } from '../hooks/usePermission'
 import { useThemeStore } from '../store/theme'
 import {
   Search, X, LayoutGrid,
-  Thermometer, Droplets, Wind, Sprout, Waves, Wifi,
-  Bell, AlertTriangle, Shield, BarChart3,
-  TrendingUp, Cpu, Users, Archive, Settings, Map,
-  Smartphone, FileText, Gauge, Zap, Home, Building2,
-  DoorOpen, Eye, Phone, Flame, Heart, Trees, DollarSign,
-  MessageSquare, Globe, PhoneCall, ShieldAlert, UserCheck,
-  Briefcase, Trash2, BookOpen, Camera, Car, Lightbulb,
-  Navigation, Siren, Stethoscope, Baby,
+  Activity, Sprout, Eye, Wifi,
+  Bell, TrendingUp, Cpu, Users, Archive, Settings, Map,
+  Smartphone, FileText, Building2,
+  Phone, Heart, Trees, DollarSign,
+  ShieldAlert, UserCheck, Trash2, BookOpen, Camera, Car,
+  Navigation, Siren, Stethoscope,
 } from 'lucide-react'
 
 // ── CSS for dark/night mode ModCard overrides ───────────────────────────────
@@ -63,34 +61,18 @@ const CATEGORIES = [
 // ── Module definitions ───────────────────────────────────────────────────────
 const MODULES: Module[] = [
   // ── Infratuzilma ──
-  { key: 'orgs',       title: 'Tashkilotlar',        Icon: Building2,    iconColor: '#1e40af', iconBg: '#dbeafe', to: '/organizations', category: 'infra' },
-  { key: 'buildings',  title: 'Binolar',              Icon: Home,         iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/buildings',      category: 'infra' },
-  { key: 'rooms',      title: 'Xonalar',              Icon: DoorOpen,     iconColor: '#0891b2', iconBg: '#cffafe', to: '/rooms',          category: 'infra' },
-  { key: 'geomap',     title: 'Viloyat xaritasi',     Icon: Map,          iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/map',            category: 'infra' },
+  { key: 'infra',      title: 'Infratuzilma',         Icon: Building2,    iconColor: '#1e40af', iconBg: '#dbeafe', to: '/infratuzilma', category: 'infra' },
+  { key: 'geomap',     title: 'Viloyat xaritasi',     Icon: Map,          iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/map',          category: 'infra' },
   // ── Sensor nazorat ──
-  { key: 'temperature',title: 'Harorat nazorati',     Icon: Thermometer,  iconColor: '#b45309', iconBg: '#fef3c7', to: '/sensors?type=DHT22',          category: 'sensor' },
-  { key: 'humidity',   title: 'Namlik nazorati',      Icon: Droplets,     iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/sensors?type=DHT22',          category: 'sensor' },
-  { key: 'soil',       title: 'Tuproq namligi',       Icon: Sprout,       iconColor: '#15803d', iconBg: '#dcfce7', to: '/sensors?type=SoilMoisture',   category: 'sensor' },
-  { key: 'water',      title: 'Suv harorati',         Icon: Waves,        iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/sensors?type=WaterTemp',      category: 'sensor' },
-  { key: 'gas',        title: 'Gaz nazorati',         Icon: Wind,         iconColor: '#7c3aed', iconBg: '#ede9fe', to: '/sensors?type=Gas',            category: 'sensor' },
-  { key: 'heat',       title: 'Issiqlik nazorati',    Icon: Flame,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/issiqlik-nazorati',            category: 'sensor' },
-  { key: 'crops',      title: "Ekinlar nazorati",     Icon: Sprout,       iconColor: '#16a34a', iconBg: '#dcfce7', to: '/',       comingSoon: true,    category: 'sensor' },
-  { key: 'realtime',   title: 'Doimiy nazorat',       Icon: Eye,          iconColor: '#059669', iconBg: '#d1fae5', to: '/dashboard',                   category: 'sensor' },
+  { key: 'atrof',      title: 'Atrof-muhit nazorati', Icon: Activity,     iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/atrof-muhit',  category: 'sensor' },
+  { key: 'crops',      title: "Ekinlar nazorati",     Icon: Sprout,       iconColor: '#16a34a', iconBg: '#dcfce7', to: '/atrof-muhit?tab=ekinlar', category: 'sensor' },
+  { key: 'realtime',   title: 'Doimiy nazorat',       Icon: Eye,          iconColor: '#059669', iconBg: '#d1fae5', to: '/dashboard',    category: 'sensor' },
   // ── IoT qurilmalar ──
-  { key: 'sensors',    title: 'IoT Sensorlar',        Icon: Wifi,         iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/sensors', category: 'iot' },
-  { key: 'esp32',      title: 'ESP32 Qurilmalar',     Icon: Zap,          iconColor: '#b45309', iconBg: '#fef3c7', to: '/sensors', category: 'iot' },
-  { key: 'gauge',      title: 'Sensor holati',        Icon: Gauge,        iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/sensors', category: 'iot' },
   { key: 'mobile',     title: 'Mobil nazorat',        Icon: Smartphone,   iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/', comingSoon: true, category: 'iot' },
   // ── Xavfsizlik ──
   { key: 'alerts',     title: 'Ogohlantirishlar',     Icon: Bell,         iconColor: '#dc2626', iconBg: '#fee2e2', to: '/alerts',  category: 'security' },
-  { key: 'critical',   title: 'Kritik holat',         Icon: AlertTriangle,iconColor: '#ea580c', iconBg: '#ffedd5', to: '/alerts',  category: 'security' },
-  { key: 'security',   title: 'Kirish nazorati',      Icon: Shield,       iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/', comingSoon: true, category: 'security' },
-  { key: 'patrol',     title: 'Xavfsizlik patruli',   Icon: ShieldAlert,  iconColor: '#991b1b', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'security' },
-  { key: 'conflict',   title: 'Janjal ogohlantirish', Icon: Siren,        iconColor: '#dc2626', iconBg: '#fff1f2', to: '/', comingSoon: true, category: 'security' },
   { key: 'camera',     title: 'Kamera nazorati',      Icon: Camera,       iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/', comingSoon: true, category: 'security' },
   // ── Tahlil ──
-  { key: 'stats',      title: 'Statistika markazi',   Icon: BarChart3,    iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/dashboard',      category: 'analytics' },
-  { key: 'trend',      title: 'Trend tahlili',        Icon: TrendingUp,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/dashboard',      category: 'analytics' },
   { key: 'ai',         title: "Sun'iy intellekt",     Icon: Cpu,          iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/', comingSoon: true, category: 'analytics' },
   { key: 'economy',    title: 'Iqtisodiy tahlil',     Icon: DollarSign,   iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/', comingSoon: true, category: 'analytics' },
   { key: 'invest',     title: 'Investitsiya markazi', Icon: TrendingUp,   iconColor: '#047857', iconBg: '#d1fae5', to: '/', comingSoon: true, category: 'analytics' },
@@ -101,17 +83,11 @@ const MODULES: Module[] = [
   { key: 'youth',      title: 'Yoshlar nazorati',     Icon: UserCheck,    iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/', comingSoon: true, category: 'social' },
   { key: 'narco',      title: 'Giyohvandlik nazorati',Icon: ShieldAlert,  iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/', comingSoon: true, category: 'social' },
   { key: 'ambulance',  title: 'Tez yordam 24',        Icon: Siren,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'social' },
-  { key: 'kids',       title: 'Uylar nazorati',       Icon: Baby,         iconColor: '#0891b2', iconBg: '#cffafe', to: '/uylar-nazorati',               category: 'social' },
   { key: 'greenery',   title: 'Obodonlashtirish',     Icon: Trees,        iconColor: '#15803d', iconBg: '#dcfce7', to: '/obodonlashtirish',             category: 'social' },
   { key: 'clean',      title: 'Toza hudud',           Icon: Trash2,       iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/toza-hudud',                   category: 'social' },
   // ── Xizmatlar ──
   { key: 'callcenter', title: '24/7 murojaat',        Icon: Phone,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/', comingSoon: true, category: 'services' },
-  { key: 'calllog',    title: "Qo'ng'iroq yozuvi",    Icon: PhoneCall,    iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/', comingSoon: true, category: 'services' },
-  { key: 'advisor',    title: 'Aqlli maslahat',       Icon: MessageSquare,iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/', comingSoon: true, category: 'services' },
-  { key: 'career',     title: 'Kasb tanlash',         Icon: Briefcase,    iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/', comingSoon: true, category: 'services' },
   { key: 'mydistrict', title: 'Mening hududim',       Icon: Navigation,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/', comingSoon: true, category: 'services' },
-  { key: 'andijon',    title: 'Andijon ostonasida',   Icon: Globe,        iconColor: '#1e40af', iconBg: '#dbeafe', to: '/', comingSoon: true, category: 'services' },
-  { key: 'lighting',   title: 'Aqlli yoritish',       Icon: Lightbulb,    iconColor: '#b45309', iconBg: '#fef3c7', to: '/', comingSoon: true, category: 'services' },
   { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/', comingSoon: true, category: 'services' },
   // ── Boshqaruv (admin) ──
   { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin' },

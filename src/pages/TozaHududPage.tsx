@@ -2,7 +2,7 @@ import { useState } from 'react'
 import {
   Trash2, Bot, Camera, Users, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight, MapPin,
-  Truck, Wifi, WifiOff,
+  Truck, Wifi, WifiOff, CalendarDays, User, Phone, Route, PlayCircle,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import ModuleMap from '../components/ModuleMap'
@@ -36,6 +36,83 @@ const AI_QA = [
   { q: 'Bugungi natija?', a: "96 zona dan 81 tasi tozalangan (84%). Ertaga 06:00 da 3 zonaga qo'shimcha mashina jo'natiladi." },
 ]
 
+// ── Jadval ma'lumotlari ───────────────────────────────────────────────────────
+const TRUCKS = [
+  { id: 1, nom: 'TK-01', haydovchi: 'Karimov A.', tel: '+998 90 123 45 67', tur: 'Yig\'uvchi',  holat: 'faol' },
+  { id: 2, nom: 'TK-02', haydovchi: 'Rahimov B.', tel: '+998 90 234 56 78', tur: 'Yuvuvchi',   holat: 'faol' },
+  { id: 3, nom: 'TK-03', haydovchi: "Usmonov G'.", tel: '+998 90 345 67 89', tur: 'Yig\'uvchi', holat: 'faol' },
+  { id: 4, nom: 'TK-04', haydovchi: 'Toshmatov S.',tel: '+998 90 456 78 90', tur: 'Kompressor', holat: "ta'mirda" },
+  { id: 5, nom: 'TK-05', haydovchi: 'Xolmatov J.', tel: '+998 90 567 89 01', tur: 'Yig\'uvchi', holat: 'faol' },
+  { id: 6, nom: 'TK-06', haydovchi: 'Mirzayev O.', tel: '+998 90 678 90 12', tur: 'Yuvuvchi',   holat: 'standby' },
+]
+
+const WEEK_DAYS_FULL = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
+
+type ScheduleHolat = 'bajarildi' | 'jarayonda' | 'rejalashtirildi' | 'kechikdi' | 'bekor'
+
+interface ScheduleEntry {
+  id: number
+  mashinaId: number
+  zona: string
+  kun: number  // 0=Du ... 6=Ya
+  boshlanish: string
+  tugash: string
+  holat: ScheduleHolat
+  masofa: string
+  izoh?: string
+}
+
+const SCHEDULE: ScheduleEntry[] = [
+  // TK-01
+  { id: 1,  mashinaId: 1, zona: "Navro'z MFY",       kun: 0, boshlanish: '05:30', tugash: '07:30', holat: 'bajarildi',      masofa: '8.2 km' },
+  { id: 2,  mashinaId: 1, zona: 'Bahor MFY',          kun: 0, boshlanish: '07:45', tugash: '09:00', holat: 'bajarildi',      masofa: '4.1 km' },
+  { id: 3,  mashinaId: 1, zona: 'Mustaqillik tumani', kun: 1, boshlanish: '05:30', tugash: '08:00', holat: 'rejalashtirildi', masofa: '12.3 km' },
+  { id: 4,  mashinaId: 1, zona: "Navro'z MFY",       kun: 2, boshlanish: '05:30', tugash: '07:30', holat: 'rejalashtirildi', masofa: '8.2 km' },
+  { id: 5,  mashinaId: 1, zona: 'Bobur tumani',       kun: 3, boshlanish: '06:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
+  { id: 6,  mashinaId: 1, zona: 'Bahor MFY',          kun: 4, boshlanish: '05:30', tugash: '07:30', holat: 'rejalashtirildi', masofa: '4.1 km' },
+  { id: 7,  mashinaId: 1, zona: "Navro'z MFY",       kun: 5, boshlanish: '07:00', tugash: '09:00', holat: 'rejalashtirildi', masofa: '8.2 km' },
+  // TK-02
+  { id: 8,  mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 0, boshlanish: '06:00', tugash: '07:30', holat: 'bajarildi',      masofa: '6.4 km' },
+  { id: 9,  mashinaId: 2, zona: "Temiryo'l tumani",  kun: 0, boshlanish: '07:45', tugash: '09:30', holat: 'jarayonda',      masofa: '9.7 km', izoh: 'Kechikmoqda 15 daqiqa' },
+  { id: 10, mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 1, boshlanish: '06:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '6.4 km' },
+  { id: 11, mashinaId: 2, zona: "Temiryo'l tumani",  kun: 2, boshlanish: '06:00', tugash: '08:00', holat: 'rejalashtirildi', masofa: '9.7 km' },
+  { id: 12, mashinaId: 2, zona: 'Mustaqillik tumani',kun: 3, boshlanish: '06:30', tugash: '09:00', holat: 'rejalashtirildi', masofa: '12.3 km' },
+  { id: 13, mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 5, boshlanish: '08:00', tugash: '10:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
+  // TK-03
+  { id: 14, mashinaId: 3, zona: 'Bobur tumani',       kun: 0, boshlanish: '05:00', tugash: '07:30', holat: 'bajarildi',      masofa: '14.5 km' },
+  { id: 15, mashinaId: 3, zona: 'Mustaqillik tumani', kun: 0, boshlanish: '07:45', tugash: '09:15', holat: 'kechikdi',        masofa: '12.3 km', izoh: 'Mashina nozik — 2 soat kechikish' },
+  { id: 16, mashinaId: 3, zona: 'Bobur tumani',        kun: 2, boshlanish: '05:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
+  { id: 17, mashinaId: 3, zona: "Navro'z MFY",        kun: 4, boshlanish: '05:30', tugash: '07:00', holat: 'rejalashtirildi', masofa: '8.2 km' },
+  { id: 18, mashinaId: 3, zona: 'Bahor MFY',           kun: 6, boshlanish: '08:00', tugash: '10:00', holat: 'rejalashtirildi', masofa: '4.1 km' },
+  // TK-04 (ta'mirda)
+  { id: 19, mashinaId: 4, zona: '—',                   kun: 0, boshlanish: '—',     tugash: '—',     holat: 'bekor',           masofa: '0 km', izoh: "Ta'mirlash ishlari" },
+  { id: 20, mashinaId: 4, zona: '—',                   kun: 1, boshlanish: '—',     tugash: '—',     holat: 'bekor',           masofa: '0 km', izoh: "Ta'mirlash ishlari" },
+  // TK-05
+  { id: 21, mashinaId: 5, zona: 'Bahor MFY',           kun: 0, boshlanish: '06:30', tugash: '08:00', holat: 'bajarildi',       masofa: '4.1 km' },
+  { id: 22, mashinaId: 5, zona: "Temiryo'l tumani",    kun: 0, boshlanish: '08:15', tugash: '10:00', holat: 'jarayonda',       masofa: '9.7 km' },
+  { id: 23, mashinaId: 5, zona: 'Bobur tumani',         kun: 1, boshlanish: '05:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
+  { id: 24, mashinaId: 5, zona: 'Yoshlik mahallasi',   kun: 3, boshlanish: '06:00', tugash: '08:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
+  { id: 25, mashinaId: 5, zona: 'Bahor MFY',           kun: 5, boshlanish: '07:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '4.1 km' },
+  // TK-06
+  { id: 26, mashinaId: 6, zona: 'Mustaqillik tumani',  kun: 2, boshlanish: '06:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '12.3 km' },
+  { id: 27, mashinaId: 6, zona: "Navro'z MFY",         kun: 4, boshlanish: '06:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '8.2 km' },
+  { id: 28, mashinaId: 6, zona: 'Yoshlik mahallasi',   kun: 6, boshlanish: '07:00', tugash: '09:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
+]
+
+const JADVAL_HOLAT: Record<ScheduleHolat, { label: string; bg: string; text: string; dot: string }> = {
+  bajarildi:      { label: 'Bajarildi',        bg: '#dcfce7', text: '#15803d', dot: '#22c55e' },
+  jarayonda:      { label: 'Jarayonda',         bg: '#dbeafe', text: '#1d4ed8', dot: '#3b82f6' },
+  rejalashtirildi:{ label: 'Rejalashtirildi',  bg: '#f1f5f9', text: '#475569', dot: '#94a3b8' },
+  kechikdi:       { label: 'Kechikdi',          bg: '#fef2f2', text: '#b91c1c', dot: '#ef4444' },
+  bekor:          { label: 'Bekor',             bg: '#fafafa', text: '#6b7280', dot: '#d1d5db' },
+}
+
+const TRUCK_HOLAT_CFG: Record<string, { color: string; label: string }> = {
+  faol:     { color: '#22c55e', label: 'Faol' },
+  "ta'mirda": { color: '#ef4444', label: "Ta'mirda" },
+  standby:  { color: '#f59e0b', label: 'Standby' },
+}
+
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
   tozalangan:   { dot: '#22c55e', bg: '#f0fdf4', text: 'Tozalangan'   },
   tozalanmagan: { dot: '#ef4444', bg: '#fef2f2', text: 'Tozalanmagan' },
@@ -61,7 +138,7 @@ export default function TozaHududPage() {
   const [filterHolat, setFilterHolat] = useState('barchasi')
 
   // Tab system
-  const [activeTab, setActiveTab] = useState<'zones' | 'vehicles'>('zones')
+  const [activeTab, setActiveTab] = useState<'zones' | 'vehicles' | 'jadval'>('zones')
 
   // Vehicles tab state
   const [vehicleFilter, setVehicleFilter]       = useState<'all' | 'moving' | 'stopped' | 'offline'>('all')
@@ -163,6 +240,18 @@ export default function TozaHududPage() {
                 </span>
               )}
             </button>
+            <button
+              onClick={() => setActiveTab('jadval')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1"
+              style={{
+                background: activeTab === 'jadval'
+                  ? '#7c3aed'
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: activeTab === 'jadval' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+              }}
+            >
+              <CalendarDays size={11} /> Jadval
+            </button>
           </div>
 
           {/* Zones filter (only in zones tab) */}
@@ -192,7 +281,9 @@ export default function TozaHududPage() {
       </div>
 
       {/* ── Body — tab conditional rendering ── */}
-      {activeTab === 'zones' ? (
+      {activeTab === 'jadval' ? (
+        <JadvalTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
+      ) : activeTab === 'zones' ? (
 
         /* ═══════════════════════════════════════════════════════════
            ZONALAR TAB — mavjud UI to'liq o'zgarishsiz
@@ -591,6 +682,384 @@ export default function TozaHududPage() {
   )
 }
 
+// ── JadvalTab ─────────────────────────────────────────────────────────────────
+function JadvalTab({
+  dark, card, txt, sub, divider,
+}: {
+  dark: boolean; card: string; txt: string; sub: string; divider: string
+}) {
+  const [selectedMashina, setSelectedMashina] = useState<number | null>(null)
+  const [selectedKun, setSelectedKun]         = useState<number>(0) // 0=Du
+
+  const mashinaSchedule = (mashinaId: number, kun: number) =>
+    SCHEDULE.filter(s => s.mashinaId === mashinaId && s.kun === kun)
+
+  const todayAll = SCHEDULE.filter(s => s.kun === selectedKun)
+
+  const selectedTruck = TRUCKS.find(t => t.id === selectedMashina) ?? null
+  const selectedTruckSchedule = selectedMashina !== null
+    ? SCHEDULE.filter(s => s.mashinaId === selectedMashina)
+    : []
+
+  const todayStats = {
+    bajarildi: todayAll.filter(s => s.holat === 'bajarildi').length,
+    jarayonda: todayAll.filter(s => s.holat === 'jarayonda').length,
+    kechikdi:  todayAll.filter(s => s.holat === 'kechikdi').length,
+    jami:      todayAll.filter(s => s.holat !== 'bekor').length,
+  }
+
+  return (
+    <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+
+      {/* ═══ LEFT: Mashinalar ro'yxati ═══ */}
+      <div className="w-56 flex-shrink-0 flex flex-col gap-3">
+
+        {/* KPI */}
+        {[
+          { label: 'Jami mashina', val: TRUCKS.length, color: '#7c3aed' },
+          { label: 'Faol', val: TRUCKS.filter(t => t.holat === 'faol').length, color: '#22c55e' },
+          { label: "Ta'mirda", val: TRUCKS.filter(t => t.holat === "ta'mirda").length, color: '#ef4444' },
+          { label: 'Standby', val: TRUCKS.filter(t => t.holat === 'standby').length, color: '#f59e0b' },
+        ].map(k => (
+          <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center justify-between ${card}`}>
+            <span className={`text-xs ${sub}`}>{k.label}</span>
+            <span className="text-lg font-bold" style={{ color: k.color }}>{k.val}</span>
+          </div>
+        ))}
+
+        {/* Mashina list */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 overflow-auto ${card}`}>
+          <div className={`px-3 py-2 border-b text-xs font-semibold flex items-center gap-1.5 ${divider} ${txt}`}>
+            <Truck size={12} className="text-violet-600" /> Mashinalar
+          </div>
+          <div className="flex flex-col divide-y" style={{ borderColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
+            {TRUCKS.map(t => {
+              const cfg = TRUCK_HOLAT_CFG[t.holat] ?? { color: '#94a3b8', label: t.holat }
+              const isSelected = t.id === selectedMashina
+              const todayCount = mashinaSchedule(t.id, selectedKun).filter(s => s.holat !== 'bekor').length
+              return (
+                <button key={t.id}
+                  onClick={() => setSelectedMashina(isSelected ? null : t.id)}
+                  className="flex items-center gap-2 px-3 py-2.5 text-left transition-all"
+                  style={{
+                    background: isSelected
+                      ? (dark ? 'rgba(124,58,237,0.15)' : 'rgba(124,58,237,0.08)')
+                      : 'transparent',
+                  }}
+                >
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color }} />
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-xs font-bold ${txt}`}>{t.nom}</div>
+                    <div className={`text-xs truncate ${sub}`} style={{ fontSize: 10 }}>{t.haydovchi}</div>
+                  </div>
+                  {todayCount > 0 && (
+                    <span className="text-xs px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0"
+                      style={{ background: '#7c3aed22', color: '#7c3aed', fontSize: 9 }}>
+                      {todayCount}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ CENTER: Jadval grid ═══ */}
+      <div className="flex-1 min-w-0 flex flex-col gap-3">
+
+        {/* Kun tanlash */}
+        <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
+          <CalendarDays size={13} className="text-violet-600 flex-shrink-0" />
+          <span className={`text-xs font-semibold mr-2 ${txt}`}>Kun:</span>
+          <div className="flex gap-1 flex-wrap">
+            {WEEK_DAYS_FULL.map((d, i) => (
+              <button key={d} onClick={() => setSelectedKun(i)}
+                className="text-xs px-2.5 py-1 rounded-lg font-semibold transition-all"
+                style={{
+                  background: selectedKun === i ? '#7c3aed' : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                  color: selectedKun === i ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                }}>
+                {d}
+                {i === 0 && <span className="ml-1 text-xs" style={{ fontSize: 8, opacity: 0.8 }}>Bugun</span>}
+              </button>
+            ))}
+          </div>
+
+          {/* Kun statistikasi */}
+          <div className="ml-auto flex items-center gap-3">
+            {[
+              { label: 'Bajarildi', val: todayStats.bajarildi, color: '#22c55e' },
+              { label: 'Jarayonda', val: todayStats.jarayonda, color: '#3b82f6' },
+              { label: 'Kechikdi',  val: todayStats.kechikdi,  color: '#ef4444' },
+            ].map(s => (
+              <div key={s.label} className="flex items-center gap-1">
+                <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+                <span className="text-xs font-semibold" style={{ color: s.color }}>{s.val}</span>
+                <span className={`text-xs ${sub}`} style={{ fontSize: 10 }}>{s.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Jadval grid */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
+          <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
+            <Route size={13} className="text-violet-600" />
+            {WEEK_DAYS_FULL[selectedKun]} kuni — tozalash jadvali
+          </div>
+          <div className="overflow-auto" style={{ maxHeight: 320 }}>
+            <table className="w-full text-xs">
+              <thead>
+                <tr className={`border-b ${divider}`} style={{ background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}>
+                  {['Mashina', 'Haydovchi', 'Zona', 'Boshlanish', 'Tugash', 'Masofa', 'Holat', 'Izoh'].map(h => (
+                    <th key={h} className={`px-3 py-2 text-left font-semibold ${sub}`}>{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {TRUCKS.map(truck => {
+                  const entries = mashinaSchedule(truck.id, selectedKun)
+                  if (entries.length === 0) {
+                    return (
+                      <tr key={truck.id} className={`border-b ${divider}`}>
+                        <td className={`px-3 py-2 font-bold ${txt}`}>{truck.nom}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{truck.haydovchi}</td>
+                        <td colSpan={6} className={`px-3 py-2 ${sub}`} style={{ fontStyle: 'italic' }}>
+                          Bu kun uchun jadval yo'q
+                        </td>
+                      </tr>
+                    )
+                  }
+                  return entries.map((entry, idx) => {
+                    const hCfg = JADVAL_HOLAT[entry.holat]
+                    const tCfg = TRUCK_HOLAT_CFG[truck.holat] ?? { color: '#94a3b8', label: truck.holat }
+                    const isSelectedRow = truck.id === selectedMashina
+                    return (
+                      <tr key={entry.id}
+                        onClick={() => setSelectedMashina(truck.id === selectedMashina ? null : truck.id)}
+                        className={`border-b cursor-pointer transition-colors ${divider} ${
+                          isSelectedRow
+                            ? 'bg-violet-500/10'
+                            : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                        }`}>
+                        {idx === 0 ? (
+                          <td className="px-3 py-2 font-bold" style={{ color: tCfg.color }}>{truck.nom}</td>
+                        ) : (
+                          <td className="px-3 py-2" />
+                        )}
+                        {idx === 0 ? (
+                          <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{truck.haydovchi}</td>
+                        ) : (
+                          <td className="px-3 py-2" />
+                        )}
+                        <td className={`px-3 py-2 font-medium ${txt}`}>{entry.zona}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{entry.boshlanish}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{entry.tugash}</td>
+                        <td className={`px-3 py-2 ${sub}`}>{entry.masofa}</td>
+                        <td className="px-3 py-2">
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap"
+                            style={{ background: hCfg.bg, color: hCfg.text }}>
+                            {hCfg.label}
+                          </span>
+                        </td>
+                        <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>
+                          {entry.izoh ?? '—'}
+                        </td>
+                      </tr>
+                    )
+                  })
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Haftalik jadval — mini Gantt */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
+          <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
+            <BarChart2 size={13} className="text-violet-600" /> Haftalik jadval (minimap)
+          </div>
+          <div className="overflow-auto">
+            <table className="w-full" style={{ minWidth: 520 }}>
+              <thead>
+                <tr className={`border-b ${divider}`} style={{ background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}>
+                  <th className={`px-3 py-1.5 text-left text-xs font-semibold w-16 ${sub}`}>Mashina</th>
+                  {WEEK_DAYS_FULL.map((d, i) => (
+                    <th key={d} className={`px-1 py-1.5 text-center text-xs font-semibold ${sub}`}
+                      style={{ color: i === selectedKun ? '#7c3aed' : undefined }}>
+                      {d}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {TRUCKS.map(truck => (
+                  <tr key={truck.id} className={`border-b last:border-0 ${divider}`}>
+                    <td className={`px-3 py-1.5 text-xs font-bold ${txt}`}>{truck.nom}</td>
+                    {WEEK_DAYS_FULL.map((_, dayIdx) => {
+                      const entries = mashinaSchedule(truck.id, dayIdx).filter(s => s.holat !== 'bekor')
+                      const hasKechik = entries.some(s => s.holat === 'kechikdi')
+                      const hasJarayon = entries.some(s => s.holat === 'jarayonda')
+                      const allDone = entries.length > 0 && entries.every(s => s.holat === 'bajarildi')
+                      const dotColor = entries.length === 0
+                        ? (dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)')
+                        : hasKechik ? '#ef444433'
+                        : hasJarayon ? '#3b82f633'
+                        : allDone ? '#22c55e33'
+                        : '#7c3aed22'
+                      const textColor = entries.length === 0
+                        ? (dark ? '#374151' : '#d1d5db')
+                        : hasKechik ? '#ef4444'
+                        : hasJarayon ? '#3b82f6'
+                        : allDone ? '#16a34a'
+                        : '#7c3aed'
+                      return (
+                        <td key={dayIdx}
+                          onClick={() => { setSelectedKun(dayIdx); setSelectedMashina(truck.id) }}
+                          className="px-1 py-1.5 text-center cursor-pointer"
+                          style={{ background: dayIdx === selectedKun ? (dark ? 'rgba(124,58,237,0.08)' : 'rgba(124,58,237,0.05)') : undefined }}>
+                          <div className="rounded-md py-1 mx-0.5 flex flex-col items-center"
+                            style={{ background: dotColor, minHeight: 28 }}>
+                            {entries.length > 0 ? (
+                              <>
+                                <span className="text-xs font-bold leading-none" style={{ color: textColor, fontSize: 11 }}>
+                                  {entries.length}
+                                </span>
+                                <span style={{ color: textColor, fontSize: 8, opacity: 0.85 }}>zona</span>
+                              </>
+                            ) : (
+                              <span style={{ color: textColor, fontSize: 9, lineHeight: '28px' }}>—</span>
+                            )}
+                          </div>
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ RIGHT: Tanlangan mashina detail ═══ */}
+      <div className="w-60 flex-shrink-0 flex flex-col gap-3">
+
+        {selectedTruck ? (
+          <>
+            {/* Mashina info */}
+            <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
+              style={{ borderColor: '#7c3aed44' }}>
+              <div className="flex items-center gap-2 mb-3">
+                <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ background: dark ? 'rgba(124,58,237,0.2)' : 'rgba(124,58,237,0.1)' }}>
+                  <Truck size={18} style={{ color: '#7c3aed' }} />
+                </div>
+                <div>
+                  <div className={`text-sm font-bold ${txt}`}>{selectedTruck.nom}</div>
+                  <div className="text-xs" style={{ color: TRUCK_HOLAT_CFG[selectedTruck.holat]?.color ?? '#94a3b8' }}>
+                    {selectedTruck.tur} · {TRUCK_HOLAT_CFG[selectedTruck.holat]?.label ?? selectedTruck.holat}
+                  </div>
+                </div>
+              </div>
+              <div className={`flex flex-col gap-1.5 text-xs`}>
+                {[
+                  { icon: User,  label: 'Haydovchi', val: selectedTruck.haydovchi },
+                  { icon: Phone, label: 'Telefon',   val: selectedTruck.tel },
+                ].map(row => (
+                  <div key={row.label} className={`flex items-center gap-2 py-1.5 border-b last:border-0 ${divider}`}>
+                    <row.icon size={11} className="text-violet-500 flex-shrink-0" />
+                    <span className={sub}>{row.label}</span>
+                    <span className={`ml-auto font-semibold ${txt}`}>{row.val}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bu mashina uchun haftalik jadval */}
+            <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 overflow-hidden ${card}`}>
+              <div className={`px-3 py-2.5 border-b text-xs font-semibold flex items-center gap-1.5 ${divider} ${txt}`}>
+                <CalendarDays size={12} className="text-violet-600" /> Haftalik marshrut
+              </div>
+              <div className="overflow-auto" style={{ maxHeight: 300 }}>
+                {WEEK_DAYS_FULL.map((d, dayIdx) => {
+                  const entries = selectedTruckSchedule.filter(s => s.kun === dayIdx && s.holat !== 'bekor')
+                  return (
+                    <div key={d} className={`border-b last:border-0 ${divider}`}>
+                      <div className={`px-3 py-1.5 flex items-center justify-between`}
+                        style={{ background: dayIdx === selectedKun ? (dark ? 'rgba(124,58,237,0.12)' : 'rgba(124,58,237,0.06)') : undefined }}>
+                        <span className="text-xs font-semibold" style={{ color: dayIdx === selectedKun ? '#7c3aed' : (dark ? '#94a3b8' : '#64748b') }}>
+                          {d}{dayIdx === 0 ? ' (bugun)' : ''}
+                        </span>
+                        <span className="text-xs" style={{ color: entries.length === 0 ? (dark ? '#374151' : '#d1d5db') : '#7c3aed' }}>
+                          {entries.length > 0 ? `${entries.length} ta` : '—'}
+                        </span>
+                      </div>
+                      {entries.map(e => {
+                        const hCfg = JADVAL_HOLAT[e.holat]
+                        return (
+                          <div key={e.id} className="px-3 pb-2">
+                            <div className="flex items-center gap-1.5 mt-1">
+                              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: hCfg.dot }} />
+                              <span className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{e.zona}</span>
+                              <span className={`ml-auto text-xs ${sub}`} style={{ fontSize: 9.5 }}>
+                                {e.boshlanish}–{e.tugash}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1 mt-0.5 pl-3">
+                              <Route size={9} style={{ color: hCfg.dot }} />
+                              <span className={`${sub}`} style={{ fontSize: 9 }}>{e.masofa}</span>
+                              <span className="px-1.5 py-0.5 rounded-full ml-auto"
+                                style={{ background: hCfg.bg, color: hCfg.text, fontSize: 8.5 }}>
+                                {hCfg.label}
+                              </span>
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Haftalik statistika */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+                <BarChart2 size={11} className="text-violet-600" /> Haftalik natija
+              </div>
+              {([
+                ['bajarildi', 'Bajarildi'],
+                ['jarayonda', 'Jarayonda'],
+                ['kechikdi',  'Kechikdi'],
+                ['rejalashtirildi', 'Rejalashtirildi'],
+              ] as const).map(([key, label]) => {
+                const count = selectedTruckSchedule.filter(s => s.holat === key).length
+                const hCfg = JADVAL_HOLAT[key]
+                return (
+                  <div key={key} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2 h-2 rounded-full" style={{ background: hCfg.dot }} />
+                      <span className={`text-xs ${sub}`}>{label}</span>
+                    </div>
+                    <span className={`text-xs font-bold ${txt}`}>{count}</span>
+                  </div>
+                )
+              })}
+            </div>
+          </>
+        ) : (
+          <div className={`backdrop-blur-md border rounded-xl p-6 shadow-sm text-center ${card}`}>
+            <PlayCircle size={28} style={{ color: dark ? '#374151' : '#cbd5e1', margin: '0 auto 8px' }} />
+            <p className={`text-xs ${sub}`}>Mashina tanlang yoki jadval katakchasini bosing</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── VehiclesTab ───────────────────────────────────────────────────────────────
 function VehiclesTab({
   vehicles, connected, error,
@@ -630,6 +1099,7 @@ function VehiclesTab({
       color: STATUS_CFG[v.status]?.dot ?? '#94a3b8',
       label: v.name,
       balloonContent: `${v.name} — ${STATUS_CFG[v.status]?.label} · ${v.speed.toFixed(0)} km/h`,
+      vehicleIcon: true,
     }))
 
   const selectedVehicle = vehicles.find(v => Number(v.id) === selectedVehicleId) ?? null
@@ -772,7 +1242,19 @@ function VehiclesTab({
                       : 'transparent',
                   }}
                 >
-                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.dot }} />
+                  {/* Truck rasm + status badge */}
+                  <div className="relative flex-shrink-0 w-10 h-8">
+                    <img
+                      src="/icons/truck.png"
+                      alt="truck"
+                      className="w-10 h-8 object-contain"
+                      style={{ filter: dark ? 'brightness(0.8) saturate(0.7)' : 'none' }}
+                    />
+                    <span
+                      className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2"
+                      style={{ background: cfg.dot, borderColor: dark ? '#1e293b' : '#ffffff' }}
+                    />
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className={`text-xs font-semibold truncate ${txt}`}>{v.name}</div>
                     <div className={`text-xs ${sub}`} style={{ fontSize: 10 }}>
@@ -832,7 +1314,19 @@ function VehiclesTab({
             <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
               style={{ borderColor: cfg.dot + '44' }}>
               <div className="flex items-center gap-2 mb-3">
-                <Truck size={16} style={{ color: cfg.color }} />
+                {/* Tanlangan mashina: rasm + status badge */}
+                <div className="relative flex-shrink-0 w-10 h-8">
+                  <img
+                    src="/icons/truck.png"
+                    alt="truck"
+                    className="w-10 h-8 object-contain"
+                    style={{ filter: dark ? 'brightness(0.8) saturate(0.7)' : 'none' }}
+                  />
+                  <span
+                    className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2"
+                    style={{ background: cfg.dot, borderColor: dark ? '#1e293b' : '#ffffff' }}
+                  />
+                </div>
                 <div className={`text-sm font-bold flex-1 truncate ${txt}`}>
                   {selectedVehicle.name}
                 </div>
@@ -858,7 +1352,12 @@ function VehiclesTab({
           )
         })() : (
           <div className={`backdrop-blur-md border rounded-xl p-6 shadow-sm text-center ${card}`}>
-            <Truck size={24} style={{ color: dark ? '#475569' : '#94a3b8', margin: '0 auto 8px' }} />
+            <img
+              src="/icons/truck.png"
+              alt="truck"
+              className="w-14 h-10 object-contain mx-auto mb-2 opacity-30"
+              style={{ filter: dark ? 'brightness(0.6) grayscale(0.5)' : 'grayscale(0.3)' }}
+            />
             <p className={`text-xs ${sub}`}>Mashina tanlang</p>
           </div>
         )}
