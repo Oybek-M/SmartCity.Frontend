@@ -10,6 +10,7 @@ export function usePermission() {
     isOperatorUp: ['developer', 'superadmin', 'admin', 'operator'].includes(role),
     canDelete: ['developer', 'superadmin', 'admin'].includes(role),
     canCreate: ['developer', 'superadmin', 'admin', 'operator'].includes(role),
+    canEdit:  ['developer', 'superadmin', 'admin', 'operator'].includes(role),
     role,
   }
 }

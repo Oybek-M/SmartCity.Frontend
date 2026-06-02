@@ -1145,10 +1145,10 @@ function VehiclesTab({
   }
 
   return (
-    <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+    <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-hidden">
 
       {/* ═══ LEFT: Mashina ro'yxati ═══ */}
-      <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3 min-h-0 overflow-hidden">
 
         {/* Connection status */}
         <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
@@ -1221,8 +1221,8 @@ function VehiclesTab({
           </div>
         </div>
 
-        {/* Vehicle list */}
-        <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 overflow-auto ${card}`}>
+        {/* Vehicle list — flex-1 + min-h-0 scroll uchun shart */}
+        <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 min-h-0 overflow-y-auto ${card}`}>
           <div className="flex flex-col divide-y" style={{
             borderColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'
           }}>
@@ -1268,10 +1268,11 @@ function VehiclesTab({
         </div>
       </div>
 
-      {/* ═══ CENTER: Xarita ═══ */}
+      {/* ═══ CENTER: Xarita (16:9) ═══ */}
       <div className="flex-1 min-w-0 flex flex-col gap-3">
-        <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1 relative ${card}`}
-          style={{ minHeight: 400 }}>
+        {/* 16:9 wrapper — padding-top trick: 9/16 = 56.25% */}
+        <div style={{ position: 'relative', width: '100%', paddingTop: '56.25%' }}>
+          <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden absolute inset-0 ${card}`}>
           <ModuleMap
             markers={markers}
             selectedId={selectedVehicleId}
@@ -1300,7 +1301,8 @@ function VehiclesTab({
               {connected ? `● Real-time · ${vehicles.length} mashina` : '○ Ulanmoqda...'}
             </div>
           </div>
-        </div>
+          </div>{/* /absolute inset-0 card */}
+        </div>{/* /16:9 padding-top wrapper */}
       </div>
 
       {/* ═══ RIGHT: Tanlangan mashina detail ═══ */}

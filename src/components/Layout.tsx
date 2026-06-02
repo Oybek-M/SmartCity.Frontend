@@ -74,6 +74,15 @@ const SIDE_GROUPS: SideGroup[] = [
     items: [{ label: 'Faol signallar', to: '/alerts', navKey: 'alerts' }],
   },
   {
+    key: 'services', label: 'Xizmatlar', Icon: LayoutGrid,
+    items: [
+      { label: '24/7 Murojaat',        to: '/murojaat',      navKey: 'murojaat' },
+      { label: "Yo'l harakati",         to: '/yol-harakati',  navKey: 'yol-harakati' },
+      { label: "Sun'iy intellekt",      to: '/ai-assistant',  navKey: 'ai-assistant' },
+      { label: 'Mening hududim',        to: '/my-district',   navKey: 'my-district' },
+    ],
+  },
+  {
     key: 'reports', label: 'Hisobotlar', Icon: BarChart3,
     items: [
       { label: 'Umumiy hisobot',    to: '/reports',                navKey: 'reports' },
@@ -570,23 +579,29 @@ export default function Layout() {
               <span /><span /><span />
             </button>
 
-            {/* Logo */}
-            <div style={{
-              width: 32, height: 32, borderRadius: 9, flexShrink: 0,
-              background: 'linear-gradient(135deg, #1e3a5f, #2d6a9f)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              boxShadow: '0 2px 8px rgba(30,58,95,0.2)',
-            }}>
-              <LayoutDashboard size={16} style={{ color: '#fff' }} strokeWidth={2} />
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <p style={{ fontSize: 14, fontWeight: 800, color: textPrimary, lineHeight: 1.2, letterSpacing: '-0.01em' }}>
-                SmartCity IoT
-              </p>
-              <p style={{ fontSize: 10, color: textSecondary, lineHeight: 1.2 }}>
-                Andijon viloyati monitoring tizimi
-              </p>
-            </div>
+            {/* Logo → /modules */}
+            <NavLink
+              to="/modules"
+              style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', cursor: 'pointer' }}
+              title="Modullar sahifasiga qaytish"
+            >
+              <div style={{
+                width: 32, height: 32, borderRadius: 9, flexShrink: 0,
+                background: 'linear-gradient(135deg, #1e3a5f, #2d6a9f)',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                boxShadow: '0 2px 8px rgba(30,58,95,0.2)',
+              }}>
+                <LayoutDashboard size={16} style={{ color: '#fff' }} strokeWidth={2} />
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <p style={{ fontSize: 14, fontWeight: 800, color: textPrimary, lineHeight: 1.2, letterSpacing: '-0.01em' }}>
+                  SmartCity IoT
+                </p>
+                <p style={{ fontSize: 10, color: textSecondary, lineHeight: 1.2 }}>
+                  Andijon viloyati monitoring tizimi
+                </p>
+              </div>
+            </NavLink>
 
             {/* Live stats */}
             {stats && (

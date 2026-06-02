@@ -637,14 +637,13 @@ function EkinlarTab({ enabled }: { enabled: boolean }) {
 export default function AtrOfMuhitPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
-  const txtSub = dark ? '#94a3b8' : '#64748b'
 
   const [searchParams, setSearchParams] = useSearchParams()
   const rawTab = searchParams.get('tab') as Tab | null
   const activeTab: Tab = rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'dht22'
   const setActiveTab = (tab: Tab) => setSearchParams({ tab }, { replace: true })
 
-  const activeColor = TABS.find(t => t.key === activeTab)?.color ?? '#1e40af'
+  void dark // used by child components via useThemeStore
 
   return (
     <div className="p-6">
