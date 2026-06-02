@@ -18,11 +18,17 @@ import ReportsPage from './pages/ReportsPage'
 import SettingsPlaceholderPage from './pages/SettingsPlaceholderPage'
 import WialonSettingsPage from './pages/WialonSettingsPage'
 import ModulesPage from './pages/ModulesPage'
-import IssiqlikNazoratPage from './pages/IssiqlikNazoratPage'
 import TozaHududPage from './pages/TozaHududPage'
 import ObodonlashtirishPage from './pages/ObodonlashtirishPage'
 import InfratuzilmaPage from './pages/InfratuzilmaPage'
 import AtrOfMuhitPage from './pages/AtrOfMuhitPage'
+import CameraPage from './pages/CameraPage'
+import MobilePage from './pages/MobilePage'
+import MyDistrictPage from './pages/MyDistrictPage'
+import BilimMarkaziPage from './pages/BilimMarkaziPage'
+import MurojaatPage from './pages/MurojaatPage'
+import YolHarakatiPage from './pages/YolHarakatiPage'
+import AiAssistantPage from './pages/AiAssistantPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -57,11 +63,18 @@ export default function App() {
             <Route path="sensors"        element={<SensorsPage />} />
             <Route path="alerts"         element={<AlertsPage />} />
             <Route path="reports"        element={<ReportsPage />} />
-            <Route path="issiqlik-nazorati" element={<IssiqlikNazoratPage />} />
+            <Route path="issiqlik-nazorati" element={<Navigate to="/atrof-muhit?tab=issiqlik" replace />} />
             <Route path="toza-hudud"        element={<TozaHududPage />} />
             <Route path="obodonlashtirish"  element={<ObodonlashtirishPage />} />
             <Route path="infratuzilma"      element={<InfratuzilmaPage />} />
             <Route path="atrof-muhit"       element={<AtrOfMuhitPage />} />
+            <Route path="camera"            element={<CameraPage />} />
+            <Route path="mobile"            element={<MobilePage />} />
+            <Route path="my-district"        element={<MyDistrictPage />} />
+            <Route path="bilim-markazi"      element={<BilimMarkaziPage />} />
+            <Route path="murojaat"           element={<MurojaatPage />} />
+            <Route path="yol-harakati"       element={<YolHarakatiPage />} />
+            <Route path="ai-assistant"        element={<AiAssistantPage />} />
             <Route
               path="users"
               element={

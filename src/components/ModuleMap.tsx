@@ -107,7 +107,21 @@ interface Props {
 }
 
 // ── ymaps 2.1 loader ──────────────────────────────────────────────────────────
+// Console error suppressor: Yandex Maps 2.1 "Invalid API key" xabarini yashiradi.
+// Xarita API keysiz ham ishlaydi — bu faqat Yandex console log xabaridir.
+function suppressYmapsApiKeyError() {
+  if ((window as any).__ymapsConsoleSuppressed) return
+  ;(window as any).__ymapsConsoleSuppressed = true
+  const orig = console.error.bind(console)
+  console.error = (...args: any[]) => {
+    const msg = String(args[0] ?? '')
+    if (msg.includes('Invalid API key') || msg.includes('Yandex Maps JS API')) return
+    orig(...args)
+  }
+}
+
 function loadYmaps2(): Promise<void> {
+  suppressYmapsApiKeyError()
   return new Promise(resolve => {
     const win = window as any
     if (win.ymaps?.Map) { win.ymaps.ready(resolve); return }
