@@ -5,6 +5,9 @@ import { useAuthStore } from '../store/auth'
 import { useNavConfigStore } from '../store/navConfig'
 import { useThemeStore } from '../store/theme'
 import type { Theme } from '../store/theme'
+import { useLangStore } from '../store/lang'
+import type { Lang } from '../store/lang'
+import i18n from '../i18n'
 import { useJwtExpiry } from '../hooks/useJwtExpiry'
 import { usePermission } from '../hooks/usePermission'
 import { useQuery } from '@tanstack/react-query'
@@ -237,6 +240,25 @@ const LAYOUT_CSS = `
   html.dark .sc-theme-btn:hover { background: rgba(100,140,200,0.12); }
   .sc-theme-btn.active { border-color: #2d6a9f; background: rgba(45,106,159,0.1); }
   html.dark .sc-theme-btn.active { border-color: #60a5fa; background: rgba(96,165,250,0.12); }
+  .sc-lang-section {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(30,58,95,0.08);
+  }
+  html.dark .sc-lang-section { border-bottom-color: rgba(100,140,200,0.1); }
+  .sc-lang-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .sc-lang-btn {
+    display: flex; align-items: center; gap: 6px;
+    padding: 7px 10px; border-radius: 10px; border: 1.5px solid transparent;
+    cursor: pointer; font-size: 11.5px; font-weight: 500;
+    background: rgba(30,58,95,0.04); transition: all 0.15s;
+  }
+  html.dark .sc-lang-btn { background: rgba(100,140,200,0.06); }
+  .sc-lang-btn:hover { background: rgba(30,58,95,0.08); }
+  html.dark .sc-lang-btn:hover { background: rgba(100,140,200,0.12); }
+  .sc-lang-btn.active { border-color: #2d6a9f; background: rgba(45,106,159,0.1); }
+  html.dark .sc-lang-btn.active { border-color: #60a5fa; background: rgba(96,165,250,0.12); }
+  .sc-lang-flag { font-size: 14px; line-height: 1; }
+
   .sc-dd-items { padding: 8px; }
   .sc-dd-item {
     display: flex; align-items: center; gap: 10px;
@@ -332,6 +354,13 @@ const THEME_OPTIONS: { value: Theme; label: string }[] = [
   { value: 'night', label: 'Tungi' },
 ]
 
+const LANG_OPTIONS: { value: Lang; label: string; flag: string }[] = [
+  { value: 'uz-Latn', label: "O'zbek",   flag: '🇺🇿' },
+  { value: 'uz-Cyrl', label: 'Ўзбек',   flag: '🇺🇿' },
+  { value: 'ru',      label: 'Русский',  flag: '🇷🇺' },
+  { value: 'en',      label: 'English',  flag: '🇬🇧' },
+]
+
 // ── Live clock ───────────────────────────────────────────────────────────
 function useClock() {
   const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 5))
@@ -394,7 +423,10 @@ export default function Layout() {
   const { isAdminUp } = usePermission()
   const { hidden } = useNavConfigStore()
   const { theme, setTheme } = useThemeStore()
+  const { lang, setLang } = useLangStore()
   const clock = useClock()
+
+  useEffect(() => { i18n.changeLanguage(lang) }, [lang])
 
   const [sideOpen, setSideOpen] = useState(true)
   const [dropOpen, setDropOpen] = useState(false)
@@ -701,6 +733,24 @@ export default function Layout() {
                           style={{ color: theme === opt.value ? (dark ? '#93c5fd' : '#1e3a5f') : textSecondary }}
                         >
                           <ThemeIcon t={opt.value} size={16} />
+                          <span>{opt.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Language switcher */}
+                  <div className="sc-lang-section">
+                    <p className="sc-theme-label" style={{ color: textTertiary }}>Til</p>
+                    <div className="sc-lang-grid">
+                      {LANG_OPTIONS.map(opt => (
+                        <button
+                          key={opt.value}
+                          className={`sc-lang-btn${lang === opt.value ? ' active' : ''}`}
+                          onClick={() => setLang(opt.value)}
+                          style={{ color: lang === opt.value ? (dark ? '#93c5fd' : '#1e3a5f') : textSecondary }}
+                        >
+                          <span className="sc-lang-flag">{opt.flag}</span>
                           <span>{opt.label}</span>
                         </button>
                       ))}
