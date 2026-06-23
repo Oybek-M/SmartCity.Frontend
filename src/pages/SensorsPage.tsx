@@ -2,11 +2,15 @@ import { useState, useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams, Link } from 'react-router-dom'
 import { api } from '../lib/api'
-import type { Sensor, Room, PagedResult, SensorType } from '../types'
+import type { Sensor, Room, Building, Organization, PagedResult, SensorType } from '../types'
 import Modal from '../components/Modal'
 import Pagination from '../components/Pagination'
 import { usePermission } from '../hooks/usePermission'
-import { Plus, Pencil, Trash2, Activity, WifiOff, Copy, RefreshCw, Check, Gauge, Clock, Search, ArrowUpDown, X } from 'lucide-react'
+import { Plus, Pencil, Trash2, Activity, WifiOff, Copy, RefreshCw, Check, Gauge, Clock, Search, ArrowUpDown, X, ChevronRight, BarChart3, Thermometer, Droplets, Wind, Waves } from 'lucide-react'
+import {
+  ResponsiveContainer, LineChart, Line, XAxis, YAxis,
+  Tooltip, CartesianGrid, Legend,
+} from 'recharts'
 
 // ── Sensor type metadata ───────────────────────────────────────────────────
 const SENSOR_TYPE_META: Record<SensorType, { icon: string; label: string; colorClass: string }> = {
@@ -111,7 +115,7 @@ export default function SensorsPage() {
   const { canCreate, canDelete, isOperatorUp } = usePermission()
 
   const [page, setPage] = useState(1)
-  const [modal, setModal] = useState<'create' | 'edit' | 'delete' | 'token' | null>(null)
+  const [modal, setModal] = useState<'create' | 'edit' | 'delete' | 'token' | 'detail' | null>(null)
   const [selected, setSelected] = useState<Sensor | null>(null)
   const [form, setForm] = useState({ ...empty, roomId: roomId ?? null as number | null })
   const [newToken, setNewToken] = useState<string | null>(null)
@@ -121,6 +125,10 @@ export default function SensorsPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [sortBy, setSortBy] = useState('time_desc')
+
+  // ── Cascading room picker state ────────────────────────────────────────────
+  const [pickOrgId, setPickOrgId] = useState<number | null>(null)
+  const [pickBuildingId, setPickBuildingId] = useState<number | null>(null)
 
   const { data, isLoading } = useQuery({
     queryKey: ['sensors', roomId, sensorTypeFilter, page],
@@ -166,6 +174,27 @@ export default function SensorsPage() {
   })
   const rooms: Room[] = roomsData ?? []
 
+  // ── Cascading picker queries ───────────────────────────────────────────────
+  const { data: orgsLookupData } = useQuery({
+    queryKey: ['orgs-lookup-sensors'],
+    queryFn: () => api.get<PagedResult<Organization>>('/organizations', { params: { pageSize: 200 } }).then(r => r.data?.items ?? []),
+  })
+  const orgsLookup: Organization[] = orgsLookupData ?? []
+
+  const { data: buildingsForOrgData } = useQuery({
+    queryKey: ['buildings-by-org', pickOrgId],
+    queryFn: () => api.get<PagedResult<Building>>('/buildings', { params: { pageSize: 200, orgId: pickOrgId } }).then(r => r.data?.items ?? []),
+    enabled: !!pickOrgId,
+  })
+  const buildingsForOrg: Building[] = buildingsForOrgData ?? []
+
+  const { data: roomsForBuildingData } = useQuery({
+    queryKey: ['rooms-by-building', pickBuildingId],
+    queryFn: () => api.get<PagedResult<Room>>('/rooms', { params: { pageSize: 200, buildingId: pickBuildingId } }).then(r => r.data?.items ?? []),
+    enabled: !!pickBuildingId,
+  })
+  const roomsForBuilding: Room[] = roomsForBuildingData ?? []
+
   const invalidate = () => qc.invalidateQueries({ queryKey: ['sensors'] })
 
   const createMut = useMutation({
@@ -204,7 +233,12 @@ export default function SensorsPage() {
     onError: () => setError("Token yangilashda xatolik yuz berdi"),
   })
 
-  function openCreate() { setForm({ ...empty, roomId: roomId ?? null }); setModal('create') }
+  function openCreate() {
+    setForm({ ...empty, roomId: roomId ?? null })
+    setPickOrgId(null)
+    setPickBuildingId(null)
+    setModal('create')
+  }
   function openEdit(s: Sensor) {
     setSelected(s)
     setForm({
@@ -215,6 +249,22 @@ export default function SensorsPage() {
       firmwareVer: '',
       nvsSecret: '',
     })
+    // Pre-populate cascading from existing rooms lookup
+    if (s.roomId) {
+      const room = rooms.find(r => r.id === s.roomId)
+      if (room?.building?.id) {
+        setPickBuildingId(room.buildingId)
+        // Find org from the building via orgsLookup isn't direct — use buildings-by-org query
+        // We fetch all buildings to find orgId; for now reset and user can re-pick if changing
+        setPickOrgId(null)
+      } else {
+        setPickOrgId(null)
+        setPickBuildingId(null)
+      }
+    } else {
+      setPickOrgId(null)
+      setPickBuildingId(null)
+    }
     setModal('edit')
   }
   function openToken(s: Sensor) { setSelected(s); setNewToken(null); setModal('token') }
@@ -411,6 +461,9 @@ export default function SensorsPage() {
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex gap-2 justify-end">
+                      <button onClick={() => { setSelected(s); setModal('detail') }} className="flex items-center gap-1 px-2.5 py-1 text-xs bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 rounded-lg text-blue-600 dark:text-blue-400 transition-colors">
+                        <BarChart3 size={11} /> Grafik
+                      </button>
                       {canCreate && (
                         <button onClick={() => openEdit(s)} className="flex items-center gap-1 px-2.5 py-1 text-xs bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors">
                           <Pencil size={11} /> Tahrir
@@ -432,26 +485,28 @@ export default function SensorsPage() {
 
       <Pagination page={page} totalPages={data?.totalPages ?? 1} onChange={setPage} />
 
+      {modal === 'detail' && selected && (
+        <SensorDetailModal sensor={selected} onClose={() => setModal(null)} />
+      )}
+
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? 'Yangi sensor' : 'Sensorni tahrirlash'} onClose={() => setModal(null)}>
           <div className="space-y-3">
-            {modal === 'create' && !roomId && (
-              <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Xona *</label>
-                <select value={form.roomId ?? ''} onChange={f('roomId')} className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400">
-                  <option value="">— tanlang —</option>
-                  {rooms.map(r => <option key={r.id} value={r.id}>{r.building?.name ? `${r.building.name} — ` : ''}{r.name}</option>)}
-                </select>
-              </div>
-            )}
-            {modal === 'edit' && (
-              <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Xona</label>
-                <select value={form.roomId ?? ''} onChange={f('roomId')} className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400">
-                  <option value="">— biriktirilmagan —</option>
-                  {rooms.map(r => <option key={r.id} value={r.id}>{r.building?.name ? `${r.building.name} — ` : ''}{r.name}</option>)}
-                </select>
-              </div>
+            {/* ── Cascading room picker ── */}
+            {(modal === 'create' ? !roomId : true) && (
+              <RoomCascadePicker
+                modal={modal}
+                selected={selected}
+                pickOrgId={pickOrgId}
+                pickBuildingId={pickBuildingId}
+                formRoomId={form.roomId}
+                orgsLookup={orgsLookup}
+                buildingsForOrg={buildingsForOrg}
+                roomsForBuilding={roomsForBuilding}
+                onOrgChange={(id) => { setPickOrgId(id); setPickBuildingId(null); setForm(p => ({ ...p, roomId: null })) }}
+                onBuildingChange={(id) => { setPickBuildingId(id); setForm(p => ({ ...p, roomId: null })) }}
+                onRoomChange={(id) => setForm(p => ({ ...p, roomId: id }))}
+              />
             )}
 
             {/* Sensor type for both create and edit */}
@@ -542,5 +597,307 @@ function SField({ label, value, onChange, placeholder }: { label: string; value:
       <input value={value} onChange={onChange} placeholder={placeholder}
         className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400" />
     </div>
+  )
+}
+
+// ── Cascading Room Picker ──────────────────────────────────────────────────────
+function RoomCascadePicker({
+  modal, selected,
+  pickOrgId, pickBuildingId, formRoomId,
+  orgsLookup, buildingsForOrg, roomsForBuilding,
+  onOrgChange, onBuildingChange, onRoomChange,
+}: {
+  modal: 'create' | 'edit' | 'delete' | 'token' | null
+  selected: Sensor | null
+  pickOrgId: number | null
+  pickBuildingId: number | null
+  formRoomId: number | null
+  orgsLookup: Organization[]
+  buildingsForOrg: Building[]
+  roomsForBuilding: Room[]
+  onOrgChange: (id: number | null) => void
+  onBuildingChange: (id: number | null) => void
+  onRoomChange: (id: number | null) => void
+}) {
+  const selCls = 'w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400'
+
+  return (
+    <div className="space-y-2">
+      {/* Section label */}
+      <div className="flex items-center gap-1.5">
+        <label className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          Xona{modal === 'create' ? ' *' : ''}
+        </label>
+        {/* Breadcrumb display of current selection */}
+        {(pickOrgId || formRoomId) && (
+          <span className="flex items-center gap-1 text-xs text-blue-500 dark:text-blue-400 ml-1">
+            {pickOrgId && orgsLookup.find(o => o.id === pickOrgId)?.name}
+            {pickBuildingId && <><ChevronRight size={10} />{buildingsForOrg.find(b => b.id === pickBuildingId)?.name}</>}
+            {formRoomId && <><ChevronRight size={10} /><span className="font-medium text-blue-600 dark:text-blue-300">{roomsForBuilding.find(r => r.id === formRoomId)?.name}</span></>}
+          </span>
+        )}
+      </div>
+
+      {/* Current room info (edit mode) */}
+      {modal === 'edit' && selected?.roomId && !pickOrgId && (
+        <div className="flex items-center gap-2 px-3 py-2 bg-blue-50/60 dark:bg-blue-900/20 border border-blue-200/60 dark:border-blue-700/40 rounded-lg">
+          <span className="text-xs text-slate-500 dark:text-slate-400">Hozirgi xona:</span>
+          <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{selected.roomName ?? `#${selected.roomId}`}</span>
+        </div>
+      )}
+
+      {/* Step 1: Tashkilot */}
+      <div>
+        <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-1">1. Tashkilot</p>
+        <select
+          value={pickOrgId ?? ''}
+          onChange={e => onOrgChange(e.target.value ? Number(e.target.value) : null)}
+          className={selCls}
+        >
+          <option value="">— Tashkilot tanlang —</option>
+          {orgsLookup.map(o => (
+            <option key={o.id} value={o.id}>{o.name}</option>
+          ))}
+        </select>
+      </div>
+
+      {/* Step 2: Bino */}
+      {pickOrgId && (
+        <div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-1">2. Bino</p>
+          <select
+            value={pickBuildingId ?? ''}
+            onChange={e => onBuildingChange(e.target.value ? Number(e.target.value) : null)}
+            className={selCls}
+          >
+            <option value="">— Bino tanlang —</option>
+            {buildingsForOrg.map(b => (
+              <option key={b.id} value={b.id}>{b.name}{b.floors > 1 ? ` (${b.floors} qavat)` : ''}</option>
+            ))}
+          </select>
+          {buildingsForOrg.length === 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 pl-1">Bu tashkilotda bino yo'q</p>
+          )}
+        </div>
+      )}
+
+      {/* Step 3: Xona */}
+      {pickBuildingId && (
+        <div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500 mb-1">3. Xona</p>
+          <select
+            value={formRoomId ?? ''}
+            onChange={e => onRoomChange(e.target.value ? Number(e.target.value) : null)}
+            className={selCls}
+          >
+            <option value="">{modal === 'edit' ? '— biriktirilmagan —' : '— Xona tanlang —'}</option>
+            {roomsForBuilding.map(r => (
+              <option key={r.id} value={r.id}>
+                {r.name}{r.floor ? ` — ${r.floor}-qavat` : ''}{r.roomNumber ? ` (${r.roomNumber})` : ''}
+              </option>
+            ))}
+          </select>
+          {roomsForBuilding.length === 0 && (
+            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 pl-1">Bu binoda xona yo'q</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── Sensor Detail Modal — real-time grafik ────────────────────────────────────
+interface ReadingDto {
+  id: number
+  temperature: number | null
+  humidity: number | null
+  soilMoisture: number | null
+  waterTemperature: number | null
+  gasLevel: number | null
+  recordedAt: string
+}
+
+const RANGE_OPTIONS = [
+  { label: '1 soat',  hours: 1 },
+  { label: '6 soat',  hours: 6 },
+  { label: '24 soat', hours: 24 },
+  { label: '7 kun',   hours: 168 },
+]
+
+function SensorDetailModal({ sensor, onClose }: { sensor: Sensor; onClose: () => void }) {
+  const [rangeHours, setRangeHours] = useState(24)
+
+  const { data: readings = [], isLoading, refetch, isFetching } = useQuery<ReadingDto[]>({
+    queryKey: ['sensor-readings', sensor.id, rangeHours],
+    queryFn: async () => {
+      const from = new Date(Date.now() - rangeHours * 3600 * 1000).toISOString()
+      const res = await api.get<ReadingDto[]>(`/sensors/${sensor.id}/readings`, {
+        params: { from, limit: 200 }
+      })
+      return res.data
+    },
+    refetchInterval: 30_000,
+  })
+
+  // Grafik uchun ma'lumotlarni formatlash
+  const chartData = readings.map(r => ({
+    t: new Date(r.recordedAt).toLocaleTimeString('uz', { hour: '2-digit', minute: '2-digit' }),
+    harorat:  r.temperature   != null ? +r.temperature.toFixed(1)   : null,
+    namlik:   r.humidity      != null ? +r.humidity.toFixed(1)       : null,
+    tuproq:   r.soilMoisture  != null ? +r.soilMoisture.toFixed(1)   : null,
+    suv:      r.waterTemperature != null ? +r.waterTemperature.toFixed(1) : null,
+    gaz:      r.gasLevel      != null ? +r.gasLevel.toFixed(0)       : null,
+  }))
+
+  // Sensor turiga qarab qaysi chiziqlarni ko'rsatish
+  const lines: { key: string; label: string; color: string; unit: string }[] = []
+  if (sensor.sensorType === 'DHT22') {
+    lines.push(
+      { key: 'harorat', label: 'Harorat', color: '#f59e0b', unit: '°C' },
+      { key: 'namlik',  label: 'Namlik',  color: '#3b82f6', unit: '%'  },
+    )
+  } else if (sensor.sensorType === 'SoilMoisture') {
+    lines.push({ key: 'tuproq', label: 'Tuproq namligi', color: '#10b981', unit: '%' })
+  } else if (sensor.sensorType === 'WaterTemp') {
+    lines.push({ key: 'suv', label: 'Suv harorati', color: '#06b6d4', unit: '°C' })
+  } else if (sensor.sensorType === 'Gas') {
+    lines.push({ key: 'gaz', label: 'Gaz darajasi', color: '#8b5cf6', unit: 'ppm' })
+  }
+
+  // Oxirgi qiymatlar
+  const last = readings[readings.length - 1]
+
+  const sensorIcon = sensor.sensorType === 'DHT22' ? <Thermometer size={16} />
+    : sensor.sensorType === 'SoilMoisture' ? <Droplets size={16} />
+    : sensor.sensorType === 'WaterTemp' ? <Waves size={16} />
+    : <Wind size={16} />
+
+  return (
+    <Modal title={`📡 ${sensor.serialNumber} — grafik`} onClose={onClose}>
+      <div style={{ minWidth: 560 }}>
+        {/* Sensor info */}
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          marginBottom: 14, padding: '10px 14px',
+          background: sensor.isOnline ? 'rgba(22,163,74,0.06)' : 'rgba(220,38,38,0.06)',
+          border: `1px solid ${sensor.isOnline ? '#bbf7d0' : '#fecaca'}`,
+          borderRadius: 10,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ color: sensor.isOnline ? '#16a34a' : '#dc2626' }}>{sensorIcon}</span>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#1e293b' }}>{sensor.serialNumber}</div>
+              <div style={{ fontSize: 11.5, color: '#64748b' }}>
+                {sensor.roomName ?? '—'}{sensor.buildingName ? ` · ${sensor.buildingName}` : ''}
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <span style={{
+              fontSize: 11, fontWeight: 600, padding: '3px 10px', borderRadius: 20,
+              color: sensor.isOnline ? '#16a34a' : '#dc2626',
+              background: sensor.isOnline ? '#dcfce7' : '#fee2e2',
+            }}>
+              {sensor.isOnline ? '● Online' : '○ Oflayn'}
+            </span>
+          </div>
+        </div>
+
+        {/* Oxirgi qiymatlar */}
+        {last && (
+          <div style={{ display: 'flex', gap: 10, marginBottom: 14, flexWrap: 'wrap' }}>
+            {lines.map(l => {
+              const val = (last as any)[l.key]
+              return val != null ? (
+                <div key={l.key} style={{
+                  background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10,
+                  padding: '8px 14px', textAlign: 'center', minWidth: 90,
+                }}>
+                  <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>{l.label}</div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: l.color }}>
+                    {val}{l.unit}
+                  </div>
+                </div>
+              ) : null
+            })}
+            <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, padding: '8px 14px', textAlign: 'center', minWidth: 90 }}>
+              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>O'qish soni</div>
+              <div style={{ fontSize: 20, fontWeight: 800, color: '#7c3aed' }}>{readings.length}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Vaqt oralig'i */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+          {RANGE_OPTIONS.map(r => (
+            <button key={r.hours} onClick={() => setRangeHours(r.hours)}
+              style={{
+                padding: '5px 12px', borderRadius: 8, border: '1px solid',
+                borderColor: rangeHours === r.hours ? '#3b82f6' : '#e2e8f0',
+                background: rangeHours === r.hours ? '#eff6ff' : '#fff',
+                color: rangeHours === r.hours ? '#1d4ed8' : '#64748b',
+                fontSize: 12, fontWeight: 600, cursor: 'pointer',
+              }}>
+              {r.label}
+            </button>
+          ))}
+          <button onClick={() => refetch()} disabled={isFetching}
+            style={{
+              marginLeft: 'auto', padding: '5px 10px', borderRadius: 8,
+              border: '1px solid #e2e8f0', background: '#fff',
+              fontSize: 12, color: '#64748b', cursor: 'pointer',
+              display: 'flex', alignItems: 'center', gap: 4,
+            }}>
+            <RefreshCw size={11} className={isFetching ? 'animate-spin' : ''} />
+            Yangilash
+          </button>
+        </div>
+
+        {/* Grafik */}
+        <div style={{ height: 260 }}>
+          {isLoading ? (
+            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 13 }}>
+              <Activity size={16} className="animate-spin" style={{ marginRight: 6 }} /> Yuklanmoqda...
+            </div>
+          ) : chartData.length === 0 ? (
+            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#94a3b8', fontSize: 13 }}>
+              Bu davr uchun ma'lumot yo'q
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                <XAxis dataKey="t" tick={{ fontSize: 10, fill: '#94a3b8' }}
+                  interval={Math.floor(chartData.length / 8)} />
+                <YAxis tick={{ fontSize: 10, fill: '#94a3b8' }} />
+                <Tooltip
+                  contentStyle={{ fontSize: 12, border: '1px solid #e2e8f0', borderRadius: 8 }}
+                  formatter={(val, name) => {
+                    const l = lines.find(x => x.label === name)
+                    return [`${val}${l?.unit ?? ''}`, name] as [string, string]
+                  }}
+                />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                {lines.map(l => (
+                  <Line
+                    key={l.key} type="monotone" dataKey={l.key} name={l.label}
+                    stroke={l.color} strokeWidth={2} dot={false}
+                    connectNulls activeDot={{ r: 4 }}
+                  />
+                ))}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* Yopish */}
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+          <button onClick={onClose}
+            style={{ padding: '8px 20px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', fontSize: 13, cursor: 'pointer', color: '#64748b' }}>
+            Yopish
+          </button>
+        </div>
+      </div>
+    </Modal>
   )
 }

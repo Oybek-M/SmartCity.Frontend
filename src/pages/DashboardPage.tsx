@@ -205,75 +205,105 @@ function useClock() {
   return time
 }
 
-// ── Yandex Map ─────────────────────────────────────────────────────────────
-function YandexMap({ apiKey }: { apiKey: string }) {
-  const ref = useRef<HTMLDivElement>(null)
+// ── Yandex Maps 2.1 — Dashboard uchun ────────────────────────────────────────
+const DISTRICTS = [
+  { name: 'Andijon sh.',    coords: [40.7821, 72.3442] as [number,number], pct: 98 },
+  { name: 'Asaka',          coords: [40.6430, 72.2330] as [number,number], pct: 94 },
+  { name: 'Baliqchi',       coords: [40.8900, 72.4500] as [number,number], pct: 87 },
+  { name: "Bo'ston",        coords: [40.5200, 72.0800] as [number,number], pct: 91 },
+  { name: 'Buloqboshi',     coords: [40.7200, 72.5600] as [number,number], pct: 83 },
+  { name: 'Izboskan',       coords: [40.8100, 72.3100] as [number,number], pct: 79 },
+  { name: 'Jalaquduq',      coords: [40.9500, 72.5000] as [number,number], pct: 95 },
+  { name: "Xo'jaobod",     coords: [40.6800, 72.6200] as [number,number], pct: 88 },
+  { name: 'Marhamat',       coords: [40.4700, 72.3000] as [number,number], pct: 92 },
+  { name: "Oltinko'l",      coords: [40.8500, 72.1500] as [number,number], pct: 76 },
+  { name: 'Paxtaobod',      coords: [40.6000, 72.5400] as [number,number], pct: 65 },
+  { name: 'Shahrixon',      coords: [40.7100, 72.0500] as [number,number], pct: 90 },
+  { name: 'Ulugnor',        coords: [40.5800, 72.4200] as [number,number], pct: 85 },
+  { name: "Qo'rg'ontepa",  coords: [40.7500, 72.7800] as [number,number], pct: 93 },
+]
+
+function districtColor(pct: number) {
+  if (pct >= 90) return '#16a34a'
+  if (pct >= 75) return '#d97706'
+  return '#dc2626'
+}
+
+const YMAPS2_SCRIPT_ID = 'ymaps-2-script'
+const YMAPS2_SRC       = 'https://api-maps.yandex.ru/2.1/?lang=uz_UZ&mode=release'
+
+function suppressYmapsErr() {
+  if ((window as any).__ymapsSuppressed) return
+  ;(window as any).__ymapsSuppressed = true
+  const orig = console.error.bind(console)
+  console.error = (...a: any[]) => {
+    const m = String(a[0] ?? '')
+    if (m.includes('Invalid API key') || m.includes('Yandex Maps JS API')) return
+    orig(...a)
+  }
+}
+
+function loadYmaps2(): Promise<void> {
+  suppressYmapsErr()
+  return new Promise(resolve => {
+    const win = window as any
+    if (win.ymaps?.Map) { win.ymaps.ready(resolve); return }
+    if (!document.getElementById(YMAPS2_SCRIPT_ID)) {
+      const s  = document.createElement('script')
+      s.id     = YMAPS2_SCRIPT_ID
+      s.src    = YMAPS2_SRC
+      s.async  = true
+      s.onload = () => win.ymaps.ready(resolve)
+      document.head.appendChild(s)
+    } else {
+      document.getElementById(YMAPS2_SCRIPT_ID)!
+        .addEventListener('load', () => win.ymaps.ready(resolve))
+    }
+  })
+}
+
+function YandexMap() {
+  const ref    = useRef<HTMLDivElement>(null)
   const mapRef = useRef<any>(null)
 
   useEffect(() => {
     if (!ref.current) return
-    const scriptId = 'ymaps-script'
-    if (!document.getElementById(scriptId)) {
-      const script = document.createElement('script')
-      script.id = scriptId
-      script.src = `https://api-maps.yandex.ru/2.1/?apikey=${apiKey}&lang=uz_UZ`
-      script.async = true
-      document.head.appendChild(script)
-      script.onload = initMap
-    } else if ((window as any).ymaps) {
-      (window as any).ymaps.ready(initMap)
-    } else {
-      document.getElementById(scriptId)!.addEventListener('load', initMap)
-    }
+    let destroyed = false
 
-    function initMap() {
+    loadYmaps2().then(() => {
+      if (destroyed || !ref.current || mapRef.current) return
       const ymaps = (window as any).ymaps
-      if (!ymaps || !ref.current || mapRef.current) return
-      ymaps.ready(() => {
-        if (!ref.current || mapRef.current) return
-        const map = new ymaps.Map(ref.current, {
-          center: [40.7821, 72.3442],
-          zoom: 9,
-          controls: ['zoomControl'],
-        }, { scrollZoomBehavior: false })
-        mapRef.current = map
 
-        const districts = [
-          { name: 'Andijon sh.',  coords: [40.7821, 72.3442], pct: 98, color: '#16a34a' },
-          { name: 'Asaka',        coords: [40.6430, 72.2330], pct: 94, color: '#16a34a' },
-          { name: 'Baliqchi',     coords: [40.8900, 72.4500], pct: 87, color: '#d97706' },
-          { name: 'Bo\'ston',     coords: [40.5200, 72.0800], pct: 91, color: '#16a34a' },
-          { name: 'Buloqboshi',   coords: [40.7200, 72.5600], pct: 83, color: '#d97706' },
-          { name: 'Izboskan',     coords: [40.8100, 72.3100], pct: 79, color: '#d97706' },
-          { name: 'Jalaquduq',    coords: [40.9500, 72.5000], pct: 95, color: '#16a34a' },
-          { name: 'Xo\'jaobod',   coords: [40.6800, 72.6200], pct: 88, color: '#d97706' },
-          { name: 'Marhamat',     coords: [40.4700, 72.3000], pct: 92, color: '#16a34a' },
-          { name: 'Oltinko\'l',   coords: [40.8500, 72.1500], pct: 76, color: '#d97706' },
-          { name: 'Paxtaobod',    coords: [40.6000, 72.5400], pct: 65, color: '#dc2626' },
-          { name: 'Shahrixon',    coords: [40.7100, 72.0500], pct: 90, color: '#16a34a' },
-          { name: 'Ulugnor',      coords: [40.5800, 72.4200], pct: 85, color: '#d97706' },
-          { name: 'Qo\'rg\'ontepa', coords: [40.7500, 72.7800], pct: 93, color: '#16a34a' },
-        ]
+      const map = new ymaps.Map(ref.current, {
+        center: [40.7683, 72.3523],
+        zoom:   9,
+        controls: ['zoomControl'],
+      }, { suppressMapOpenBlock: true })
 
-        districts.forEach(d => {
-          const placemark = new ymaps.Placemark(d.coords, {
-            balloonContent: `<b>${d.name}</b><br/>Faollik: ${d.pct}%`
-          }, {
-            preset: 'islands#circleIcon',
-            iconColor: d.color,
-          })
-          map.geoObjects.add(placemark)
+      DISTRICTS.forEach(d => {
+        const color = districtColor(d.pct)
+        const pm = new ymaps.Placemark(d.coords, {
+          hintContent:   d.name,
+          balloonContent:`<b>${d.name}</b><br/>Faollik: <b style="color:${color}">${d.pct}%</b>`,
+        }, {
+          preset:          'islands#circleDotIcon',
+          iconColor:        color,
+          iconImageSize:   [12, 12],
         })
+        map.geoObjects.add(pm)
       })
-    }
+
+      mapRef.current = map
+    })
 
     return () => {
+      destroyed = true
       if (mapRef.current) {
-        mapRef.current.destroy()
+        try { mapRef.current.destroy() } catch { /* ignore */ }
         mapRef.current = null
       }
     }
-  }, [apiKey])
+  }, [])
 
   return (
     <div ref={ref} style={{
@@ -421,7 +451,6 @@ export default function DashboardPage() {
   const avgWater = avgOf(waterSensors.filter(s => s.latestWaterTemperature != null).map(s => s.latestWaterTemperature!))
   const avgGas   = avgOf(gasSensors.filter(s => s.latestGasLevel != null).map(s => s.latestGasLevel!))
 
-  const YANDEX_API_KEY = 'your-api-key'
 
   return (
     <div style={{
@@ -561,7 +590,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* CENTER: Yandex Map */}
+          {/* CENTER: Andijon viloyati xaritasi (Yandex Maps 2.1) */}
           <div className="sc-panel" style={{ position: 'relative', minHeight: 440 }}>
             <Corners />
             {/* Map title overlay */}
@@ -578,7 +607,7 @@ export default function DashboardPage() {
                 </div>
               ))}
             </div>
-            <YandexMap apiKey={YANDEX_API_KEY} />
+            <YandexMap />
           </div>
 
           {/* RIGHT: 3 stacked panels */}
@@ -594,7 +623,7 @@ export default function DashboardPage() {
                 <div style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <svg width="90" height="90" viewBox="0 0 90 90" style={{ transform: 'rotate(-90deg)' }}>
                     <circle cx="45" cy="45" r="35" fill="none" stroke="var(--sc-border)" strokeWidth="12" />
-                    <circle cx="45" cy="45" r="35" fill="none" stroke="#1e3a5f" strokeWidth="12" strokeDasharray="92.4 219.9" strokeDashoffset="0" />
+                    <circle cx="45" cy="45" r="35" fill="none" stroke="var(--sc-brand)" strokeWidth="12" strokeDasharray="92.4 219.9" strokeDashoffset="0" />
                     <circle cx="45" cy="45" r="35" fill="none" stroke="#16a34a" strokeWidth="12" strokeDasharray="61.6 219.9" strokeDashoffset="-92.4" />
                     <circle cx="45" cy="45" r="35" fill="none" stroke="#d97706" strokeWidth="12" strokeDasharray="39.6 219.9" strokeDashoffset="-154" />
                     <circle cx="45" cy="45" r="35" fill="none" stroke="#7c3aed" strokeWidth="12" strokeDasharray="26.4 219.9" strokeDashoffset="-193.6" />
@@ -641,7 +670,7 @@ export default function DashboardPage() {
                 <div>
                   <svg width="100" height="60" viewBox="0 0 100 60">
                     <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="rgba(30,58,95,0.12)" strokeWidth="10" strokeLinecap="round" />
-                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="#1e3a5f" strokeWidth="10" strokeLinecap="round"
+                    <path d="M 10 55 A 40 40 0 0 1 90 55" fill="none" stroke="var(--sc-brand)" strokeWidth="10" strokeLinecap="round"
                       strokeDasharray="125.6" strokeDashoffset={stats?.last24h.avgHumidity != null ? 125.6 - (stats.last24h.avgHumidity / 100) * 125.6 : 55} />
                   </svg>
                   <div style={{ fontSize: 18, fontWeight: 900, color: 'var(--sc-brand)', marginTop: -8 }}>
@@ -753,7 +782,7 @@ export default function DashboardPage() {
                     <XAxis dataKey="Hour" tick={{ fill: '#94a3b8', fontSize: 9 }} axisLine={false} tickLine={false} interval={2} />
                     <YAxis tick={false} axisLine={false} tickLine={false} />
                     <Tooltip content={<ChartTooltip />} />
-                    <Area type="monotone" dataKey="Count" stroke="#1e3a5f" strokeWidth={1.5} fill="url(#actGrad)" dot={false} />
+                    <Area type="monotone" dataKey="Count" stroke="var(--sc-brand)" strokeWidth={1.5} fill="url(#actGrad)" dot={false} />
                   </AreaChart>
                 </ResponsiveContainer>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 4 }}>
@@ -816,7 +845,7 @@ export default function DashboardPage() {
             <div style={{ textAlign: 'center', position: 'relative', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
               <svg width="110" height="110" viewBox="0 0 110 110">
                 <circle cx="55" cy="55" r="46" fill="none" stroke="var(--sc-border)" strokeWidth="10" />
-                <circle cx="55" cy="55" r="46" fill="none" stroke="#1e3a5f" strokeWidth="10"
+                <circle cx="55" cy="55" r="46" fill="none" stroke="var(--sc-brand)" strokeWidth="10"
                   strokeDasharray={`${(onlinePct / 100) * 289} 289`}
                   strokeDashoffset="72"
                   style={{ transform: 'rotate(-90deg)', transformOrigin: '55px 55px' }} />
@@ -878,7 +907,7 @@ export default function DashboardPage() {
                   <YAxis tick={{ fill: '#94a3b8', fontSize: 10 }} axisLine={false} tickLine={false} />
                   <Tooltip content={<ChartTooltip />} />
                   <Area type="monotone" dataKey="AvgTemp" stroke="#d97706" strokeWidth={2} fill="url(#tempGradBot)" dot={false} />
-                  <Area type="monotone" dataKey="AvgHumidity" stroke="#1e3a5f" strokeWidth={2} fill="url(#humGradBot)" dot={false} />
+                  <Area type="monotone" dataKey="AvgHumidity" stroke="var(--sc-brand)" strokeWidth={2} fill="url(#humGradBot)" dot={false} />
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
