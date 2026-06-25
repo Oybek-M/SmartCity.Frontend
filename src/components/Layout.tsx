@@ -81,6 +81,7 @@ const SIDE_GROUPS: SideGroup[] = [
     items: [
       { label: '24/7 Murojaat',        to: '/murojaat',      navKey: 'murojaat' },
       { label: "Yo'l harakati",         to: '/yol-harakati',  navKey: 'yol-harakati' },
+      { label: 'Xodimlar',              to: '/employees',     navKey: 'employees' },
       { label: "Sun'iy intellekt",      to: '/ai-assistant',  navKey: 'ai-assistant' },
       { label: 'Mening hududim',        to: '/my-district',   navKey: 'my-district' },
     ],
