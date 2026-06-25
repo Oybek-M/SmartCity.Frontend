@@ -1,0 +1,357 @@
+import { type CSSProperties, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Users, Search, Loader2, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Download } from 'lucide-react'
+import { useThemeStore } from '../store/theme'
+import { useAuthStore } from '../store/auth'
+import Modal from '../components/Modal'
+import { api } from '../lib/api'
+
+interface Employee {
+  id: number
+  fullName: string
+  position: string
+  department: string
+  birthDate?: string
+  address?: string
+  phoneNumber?: string
+}
+interface EmployeePage {
+  total: number
+  page: number
+  pageSize: number
+  items: Employee[]
+}
+interface Stats {
+  total: number
+  byDepartment: { department: string; count: number }[]
+}
+
+const DEPT_LABELS: Record<string, string> = {
+  Qabriston: 'Qabriston bo\'limi',
+  Obodon:    'Obodonlashtirish bo\'limi',
+}
+
+type EmpForm = { fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
+const EMPFORM0: EmpForm = { fullName: '', position: '', department: 'Qabriston', birthDate: '', address: '', phoneNumber: '' }
+
+function downloadXlsx(path: string, filename: string) {
+  api.get(path, { responseType: 'blob' }).then(res => {
+    const url = URL.createObjectURL(new Blob([res.data]))
+    const a = document.createElement('a')
+    a.href = url; a.download = filename; a.click()
+    URL.revokeObjectURL(url)
+  })
+}
+
+function calcAge(birthDate?: string) {
+  if (!birthDate) return null
+  const diff = Date.now() - new Date(birthDate).getTime()
+  return Math.floor(diff / (1000 * 60 * 60 * 24 * 365.25))
+}
+
+export default function EmployeesPage() {
+  const { theme } = useThemeStore()
+  const dark = theme === 'dark' || theme === 'night'
+
+  const [search, setSearch]   = useState('')
+  const [dept, setDept]       = useState('')
+  const [page, setPage]       = useState(1)
+  const PAGE_SIZE = 20
+
+  const { isAdminUp } = useAuthStore()
+  const isAdmin = isAdminUp()
+  const qc = useQueryClient()
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal]       = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<Employee | null>(null)
+  const [form, setForm]         = useState<EmpForm>(EMPFORM0)
+
+  const { data: stats } = useQuery<Stats>({
+    queryKey: ['employees-stats'],
+    queryFn: () => api.get('/employees/stats').then(r => r.data),
+  })
+
+  const { data, isLoading } = useQuery<EmployeePage>({
+    queryKey: ['employees', page, search, dept],
+    queryFn: () => api.get('/employees', {
+      params: { page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined }
+    }).then(r => r.data),
+    placeholderData: prev => prev,
+  })
+
+  const totalPages = data ? Math.ceil(data.total / PAGE_SIZE) : 1
+
+  const bg     = dark ? '#1e293b' : '#f8fafc'
+  const card   = dark ? '#0f172a' : '#ffffff'
+  const border = dark ? '#334155' : '#e2e8f0'
+  const text   = dark ? '#f1f5f9' : '#1e293b'
+  const muted  = dark ? '#94a3b8' : '#64748b'
+
+  const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '5px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }
+  const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '5px 10px', borderRadius: 6, border: 'none', cursor: 'pointer', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4 }
+  const inp: CSSProperties    = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
+  const lbl: CSSProperties    = { fontSize: 12, marginBottom: 4, display: 'block', color: dark ? '#94a3b8' : '#64748b' }
+
+  const invalidateEmps = () => {
+    qc.invalidateQueries({ queryKey: ['employees'] })
+    qc.invalidateQueries({ queryKey: ['employees-stats'] })
+  }
+  const createMut = useMutation({ mutationFn: (d: EmpForm) => api.post('/employees', d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) } })
+  const editMut   = useMutation({ mutationFn: (d: Employee) => api.put(`/employees/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) } })
+  const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/employees/${id}`), onSuccess: () => { invalidateEmps(); setModal(null) } })
+  const openEdit = (emp: Employee) => {
+    setEditItem(emp)
+    setForm({ fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: emp.birthDate ? emp.birthDate.split('T')[0] : '', address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
+    setModal('edit')
+  }
+  const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
+
+  const DEPT_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
+    Qabriston: { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
+    Obodon:    { bg: dark ? '#052e16' : '#dcfce7', text: dark ? '#86efac' : '#15803d', dot: '#22c55e' },
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: bg, padding: '24px', color: text }}>
+      {/* Header */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
+        <Users size={28} color='#3b82f6' />
+        <div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Xodimlar ro'yxati</h1>
+          <p style={{ fontSize: 13, color: muted, margin: 0 }}>Obodonlashtirish boshqarmasi xodimlari</p>
+        </div>
+      </div>
+
+      {/* Stats cards */}
+      <div style={{ display: 'flex', gap: 16, marginBottom: 24, flexWrap: 'wrap' }}>
+        <div style={{
+          background: card, border: `1px solid ${border}`, borderRadius: 12,
+          padding: '16px 24px', display: 'flex', alignItems: 'center', gap: 16, flex: 1, minWidth: 160
+        }}>
+          <Users size={32} color='#3b82f6' />
+          <div>
+            <div style={{ fontSize: 28, fontWeight: 700 }}>{stats?.total ?? '—'}</div>
+            <div style={{ fontSize: 12, color: muted }}>Jami xodimlar</div>
+          </div>
+        </div>
+        {stats?.byDepartment.map(d => {
+          const clr = DEPT_COLORS[d.department] ?? { bg: card, text: muted, dot: '#94a3b8' }
+          return (
+            <div key={d.department} style={{
+              background: clr.bg, border: `1px solid ${border}`, borderRadius: 12,
+              padding: '16px 24px', display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 160
+            }}>
+              <div style={{ width: 12, height: 12, borderRadius: '50%', background: clr.dot, flexShrink: 0 }} />
+              <div>
+                <div style={{ fontSize: 28, fontWeight: 700, color: clr.text }}>{d.count}</div>
+                <div style={{ fontSize: 12, color: clr.text, opacity: 0.8 }}>{DEPT_LABELS[d.department] ?? d.department}</div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Filters */}
+      <div style={{
+        background: card, border: `1px solid ${border}`, borderRadius: 12,
+        padding: '16px 20px', marginBottom: 16, display: 'flex', gap: 12, flexWrap: 'wrap'
+      }}>
+        <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
+          <Search size={16} color={muted} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)' }} />
+          <input
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1) }}
+            placeholder="Ism yoki lavozim bo'yicha izlash..."
+            style={{
+              width: '100%', paddingLeft: 36, paddingRight: 12, paddingTop: 8, paddingBottom: 8,
+              borderRadius: 8, border: `1px solid ${border}`, background: bg,
+              color: text, fontSize: 14, outline: 'none', boxSizing: 'border-box'
+            }}
+          />
+        </div>
+        <select
+          value={dept}
+          onChange={e => { setDept(e.target.value); setPage(1) }}
+          style={{
+            padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`,
+            background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer'
+          }}
+        >
+          <option value=''>Barcha bo'limlar</option>
+          <option value='Qabriston'>Qabriston bo'limi</option>
+          <option value='Obodon'>Obodonlashtirish bo'limi</option>
+        </select>
+        <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx')}><Download size={12} /> Export</button>
+        {isAdmin && <button style={addBtn} onClick={() => { setForm(EMPFORM0); setModal('create') }}><Plus size={12} /> Qo'shish</button>}
+      </div>
+
+      {/* Table */}
+      <div style={{ background: card, border: `1px solid ${border}`, borderRadius: 12, overflow: 'hidden' }}>
+        {isLoading ? (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: 48 }}>
+            <Loader2 size={28} color='#3b82f6' style={{ animation: 'spin 1s linear infinite' }} />
+          </div>
+        ) : (
+          <>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
+              <thead>
+                <tr style={{ background: dark ? '#1e293b' : '#f1f5f9', borderBottom: `1px solid ${border}` }}>
+                  {['#', 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
+                    <th key={i} style={{
+                      padding: '10px 14px', textAlign: 'left', fontWeight: 600,
+                      fontSize: 12, color: muted, whiteSpace: 'nowrap'
+                    }}>{h}</th>
+                  ))}
+                  {isAdmin && <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600, fontSize: 12, color: muted, whiteSpace: 'nowrap' }}></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {data?.items.map((emp, idx) => {
+                  const clr = DEPT_COLORS[emp.department] ?? { bg: card, text: muted, dot: '#94a3b8' }
+                  const age = calcAge(emp.birthDate)
+                  return (
+                    <tr key={emp.id} style={{
+                      borderBottom: `1px solid ${border}`,
+                      transition: 'background 0.15s'
+                    }}
+                      onMouseEnter={e => (e.currentTarget.style.background = dark ? '#1e293b' : '#f8fafc')}
+                      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <td style={{ padding: '10px 14px', color: muted }}>
+                        {(page - 1) * PAGE_SIZE + idx + 1}
+                      </td>
+                      <td style={{ padding: '10px 14px', fontWeight: 500 }}>{emp.fullName}</td>
+                      <td style={{ padding: '10px 14px', color: muted }}>{emp.position}</td>
+                      <td style={{ padding: '10px 14px' }}>
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 6,
+                          background: clr.bg, color: clr.text,
+                          padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 500
+                        }}>
+                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: clr.dot, flexShrink: 0 }} />
+                          {DEPT_LABELS[emp.department] ?? emp.department}
+                        </span>
+                      </td>
+                      <td style={{ padding: '10px 14px', color: muted }}>
+                        {age != null ? `${age} yosh` : '—'}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: muted, whiteSpace: 'nowrap' }}>
+                        {emp.phoneNumber ?? '—'}
+                      </td>
+                      <td style={{ padding: '10px 14px', color: muted, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {emp.address ?? '—'}
+                      </td>
+                      {isAdmin && (
+                        <td style={{ padding: '10px 14px' }}>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button onClick={() => openEdit(emp)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
+                            <button onClick={() => openDelete(emp)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 2 }}><Trash2 size={11} /></button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div style={{
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                padding: '12px 16px', borderTop: `1px solid ${border}`
+              }}>
+                <span style={{ fontSize: 13, color: muted }}>
+                  Jami {data?.total ?? 0} ta xodim
+                </span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <button
+                    disabled={page <= 1}
+                    onClick={() => setPage(p => p - 1)}
+                    style={{
+                      padding: '6px 10px', borderRadius: 6, border: `1px solid ${border}`,
+                      background: bg, color: page <= 1 ? muted : text, cursor: page <= 1 ? 'default' : 'pointer',
+                      display: 'flex', alignItems: 'center'
+                    }}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <span style={{ fontSize: 13, color: muted }}>{page} / {totalPages}</span>
+                  <button
+                    disabled={page >= totalPages}
+                    onClick={() => setPage(p => p + 1)}
+                    style={{
+                      padding: '6px 10px', borderRadius: 6, border: `1px solid ${border}`,
+                      background: bg, color: page >= totalPages ? muted : text, cursor: page >= totalPages ? 'default' : 'pointer',
+                      display: 'flex', alignItems: 'center'
+                    }}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      <style>{`@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`}</style>
+
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? 'Yangi xodim' : 'Tahrirlash'} onClose={() => setModal(null)}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div><label style={lbl}>F.I.Sh. *</label>
+              <input value={form.fullName} onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} style={inp} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div><label style={lbl}>Lavozim *</label>
+                <input value={form.position} onChange={e => setForm(p => ({ ...p, position: e.target.value }))} style={inp} />
+              </div>
+              <div><label style={lbl}>Bo'lim *</label>
+                <select value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp}>
+                  <option value="Qabriston">Qabriston bo'limi</option>
+                  <option value="Obodon">Obodonlashtirish bo'limi</option>
+                </select>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div><label style={lbl}>Tug'ilgan sana</label>
+                <input type="date" value={form.birthDate} onChange={e => setForm(p => ({ ...p, birthDate: e.target.value }))} style={inp} />
+              </div>
+              <div><label style={lbl}>Telefon</label>
+                <input value={form.phoneNumber} onChange={e => setForm(p => ({ ...p, phoneNumber: e.target.value }))} style={inp} placeholder="+998..." />
+              </div>
+            </div>
+            <div><label style={lbl}>Manzil</label>
+              <input value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} style={inp} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+              <button disabled={createMut.isPending || editMut.isPending} onClick={() => {
+                const d = { ...form, birthDate: form.birthDate || null }
+                if (modal === 'create') createMut.mutate(form)
+                else if (editItem) editMut.mutate({ ...editItem, ...d } as Employee)
+              }} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+                {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'delete' && editItem && (
+        <Modal title="O'chirish" onClose={() => setModal(null)} size="sm">
+          <p style={{ color: dark ? '#94a3b8' : '#64748b', fontSize: 14, marginBottom: 16 }}>
+            <strong style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{editItem.fullName}</strong> o&apos;chirilsinmi?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate(editItem.id)} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
