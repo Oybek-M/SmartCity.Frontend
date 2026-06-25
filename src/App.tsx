@@ -20,6 +20,7 @@ import WialonSettingsPage from './pages/WialonSettingsPage'
 import ModulesPage from './pages/ModulesPage'
 import TozaHududPage from './pages/TozaHududPage'
 import ObodonlashtirishPage from './pages/ObodonlashtirishPage'
+import EmployeesPage from './pages/EmployeesPage'
 import InfratuzilmaPage from './pages/InfratuzilmaPage'
 import AtrOfMuhitPage from './pages/AtrOfMuhitPage'
 import CameraPage from './pages/CameraPage'
@@ -66,6 +67,7 @@ export default function App() {
             <Route path="issiqlik-nazorati" element={<Navigate to="/atrof-muhit?tab=issiqlik" replace />} />
             <Route path="toza-hudud"        element={<TozaHududPage />} />
             <Route path="obodonlashtirish"  element={<ObodonlashtirishPage />} />
+            <Route path="employees"          element={<EmployeesPage />} />
             <Route path="infratuzilma"      element={<InfratuzilmaPage />} />
             <Route path="atrof-muhit"       element={<AtrOfMuhitPage />} />
             <Route path="camera"            element={<CameraPage />} />
