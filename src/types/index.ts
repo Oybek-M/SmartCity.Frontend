@@ -5,6 +5,8 @@ export interface LoginResponse {
   email: string
   role: UserRole
   orgId?: number | null
+  modules: string[]
+  districts: string[]
 }
 
 export type UserRole = 'developer' | 'superadmin' | 'admin' | 'operator' | 'viewer' | 'orgresponsible'
@@ -20,6 +22,8 @@ export interface User {
   createdDate?: string
   editedDate?: string
   organization?: { id: number; name: string } | null
+  modules?: string[]
+  districts?: string[]
 }
 
 export interface PagedResult<T> {
