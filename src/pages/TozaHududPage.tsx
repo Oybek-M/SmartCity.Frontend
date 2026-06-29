@@ -3,6 +3,7 @@ import {
   Trash2, Bot, Camera, Users, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight, MapPin,
   Truck, Wifi, WifiOff, CalendarDays, User, Phone, Route, PlayCircle,
+  Flame, Wind, Eye, EyeOff, Activity,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import ModuleMap from '../components/ModuleMap'
@@ -125,6 +126,44 @@ const STATUS_CFG = {
   offline: { label: "Aloqa yo'q", color: '#ef4444', dot: '#6b7280' },
 } as const
 
+// ── Kamera & Gaz static demo data ────────────────────────────────────────────
+type GasHolat = 'normal' | 'ehtiyot' | 'yuqori' | 'kritik'
+
+const GAS_CFG: Record<GasHolat, { label: string; color: string; bg: string }> = {
+  normal:  { label: 'Normal',    color: '#22c55e', bg: '#dcfce7' },
+  ehtiyot: { label: 'Ehtiyot',   color: '#f59e0b', bg: '#fffbeb' },
+  yuqori:  { label: 'Yuqori',    color: '#f97316', bg: '#fff7ed' },
+  kritik:  { label: 'Kritik!',   color: '#ef4444', bg: '#fef2f2' },
+}
+
+const GAS_SENSORS = [
+  { id: 1, zona: "Navro'z MFY",       ppm: 312,  holat: 'normal'  as GasHolat, sensor: 'Gas-01', yangilangan: '07:25' },
+  { id: 2, zona: 'Mustaqillik tumani', ppm: 1680, holat: 'kritik'  as GasHolat, sensor: 'Gas-02', yangilangan: '07:18' },
+  { id: 3, zona: 'Yoshlik mahallasi',  ppm: 654,  holat: 'ehtiyot' as GasHolat, sensor: 'Gas-03', yangilangan: '07:22' },
+  { id: 4, zona: 'Bobur tumani',       ppm: 241,  holat: 'normal'  as GasHolat, sensor: 'Gas-04', yangilangan: '07:20' },
+  { id: 5, zona: 'Bahor MFY',          ppm: 188,  holat: 'normal'  as GasHolat, sensor: 'Gas-05', yangilangan: '07:24' },
+  { id: 6, zona: "Temiryo'l tumani",   ppm: 920,  holat: 'yuqori'  as GasHolat, sensor: 'Gas-06', yangilangan: '07:10' },
+]
+
+const CAMERA_FEEDS = [
+  { id: 1, zona: "Navro'z MFY",       holat: 'aktiv'   as 'aktiv' | 'offline', nuqta: 'Kirish' },
+  { id: 2, zona: 'Mustaqillik tumani', holat: 'offline' as 'aktiv' | 'offline', nuqta: 'Markaz' },
+  { id: 3, zona: 'Yoshlik mahallasi',  holat: 'aktiv'   as 'aktiv' | 'offline', nuqta: 'Konteyner' },
+  { id: 4, zona: 'Bobur tumani',       holat: 'aktiv'   as 'aktiv' | 'offline', nuqta: 'Chiqish' },
+  { id: 5, zona: 'Bahor MFY',          holat: 'offline' as 'aktiv' | 'offline', nuqta: 'Markaz' },
+  { id: 6, zona: "Temiryo'l tumani",   holat: 'aktiv'   as 'aktiv' | 'offline', nuqta: 'Kirish' },
+]
+
+// Haftalik gaz darajasi (ppm) — oxirgi 7 kun
+const GAS_WEEKLY: Record<number, number[]> = {
+  1: [280, 310, 295, 330, 312, 290, 312],
+  2: [820, 1100, 950, 1400, 1550, 1620, 1680],
+  3: [420, 510, 480, 590, 654, 600, 654],
+  4: [200, 220, 210, 235, 240, 245, 241],
+  5: [150, 170, 160, 180, 190, 185, 188],
+  6: [540, 680, 750, 820, 880, 900, 920],
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function TozaHududPage() {
   const { theme } = useThemeStore()
@@ -138,7 +177,7 @@ export default function TozaHududPage() {
   const [filterHolat, setFilterHolat] = useState('barchasi')
 
   // Tab system
-  const [activeTab, setActiveTab] = useState<'zones' | 'vehicles' | 'jadval'>('zones')
+  const [activeTab, setActiveTab] = useState<'zones' | 'vehicles' | 'jadval' | 'kamera'>('zones')
 
   // Vehicles tab state
   const [vehicleFilter, setVehicleFilter]       = useState<'all' | 'moving' | 'stopped' | 'offline'>('all')
@@ -252,6 +291,18 @@ export default function TozaHududPage() {
             >
               <CalendarDays size={11} /> Jadval
             </button>
+            <button
+              onClick={() => setActiveTab('kamera')}
+              className="text-xs px-3 py-1 rounded-lg font-semibold transition-all flex items-center gap-1"
+              style={{
+                background: activeTab === 'kamera'
+                  ? '#b45309'
+                  : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                color: activeTab === 'kamera' ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+              }}
+            >
+              <Camera size={11} /> Kamera & Gaz
+            </button>
           </div>
 
           {/* Zones filter (only in zones tab) */}
@@ -283,6 +334,8 @@ export default function TozaHududPage() {
       {/* ── Body — tab conditional rendering ── */}
       {activeTab === 'jadval' ? (
         <JadvalTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
+      ) : activeTab === 'kamera' ? (
+        <KameraGazTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
       ) : activeTab === 'zones' ? (
 
         /* ═══════════════════════════════════════════════════════════
@@ -1379,6 +1432,300 @@ function VehiclesTab({
             </div>
           ))}
         </div>
+      </div>
+    </div>
+  )
+}
+
+// ── KameraGazTab ──────────────────────────────────────────────────────────────
+function KameraGazTab({ dark, card, txt, sub, divider }: {
+  dark: boolean; card: string; txt: string; sub: string; divider: string
+}) {
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+
+  const selected    = GAS_SENSORS.find(s => s.id === selectedId) ?? null
+  const selectedCam = CAMERA_FEEDS.find(c => c.id === selectedId) ?? null
+  const weeklyData  = selectedId ? (GAS_WEEKLY[selectedId] ?? []) : []
+
+  const kritikCount = GAS_SENSORS.filter(s => s.holat === 'kritik').length
+  const yuqoriCount = GAS_SENSORS.filter(s => s.holat === 'yuqori').length
+  const normalCount = GAS_SENSORS.filter(s => s.holat === 'normal').length
+  const aktivCam    = CAMERA_FEEDS.filter(c => c.holat === 'aktiv').length
+  const maxWeekly   = weeklyData.length ? Math.max(...weeklyData) : 1
+
+  return (
+    <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
+
+      {/* ═══ LEFT — Gaz datchigi ro'yxati ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+
+        {/* KPI */}
+        {[
+          { label: 'Jami sensorlar', val: GAS_SENSORS.length, color: '#64748b', bg: dark ? 'rgba(100,116,139,0.15)' : '#f1f5f9', Icon: Wind },
+          { label: 'Normal',         val: normalCount,         color: '#22c55e', bg: dark ? 'rgba(34,197,94,0.15)'  : '#dcfce7', Icon: CheckCircle2 },
+          { label: 'Yuqori / Ehtiyot', val: yuqoriCount + GAS_SENSORS.filter(s=>s.holat==='ehtiyot').length, color: '#f97316', bg: dark ? 'rgba(249,115,22,0.15)' : '#fff7ed', Icon: Flame },
+          { label: 'Kritik!',        val: kritikCount,         color: '#ef4444', bg: dark ? 'rgba(239,68,68,0.15)'  : '#fef2f2', Icon: AlertTriangle },
+        ].map(k => (
+          <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2.5 shadow-sm ${card} ${k.label === 'Kritik!' && kritikCount > 0 ? 'ring-1 ring-red-500/40' : ''}`}>
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: k.bg }}>
+                <k.Icon size={16} style={{ color: k.color }} />
+              </div>
+              <div>
+                <div className="text-xl font-bold leading-none" style={{ color: k.color }}>{k.val}</div>
+                <div className={`text-xs mt-0.5 ${sub}`}>{k.label}</div>
+              </div>
+            </div>
+          </div>
+        ))}
+
+        {/* Sensor ro'yxati */}
+        <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm flex-1 overflow-y-auto ${card}`}>
+          <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
+            <Activity size={12} className="text-amber-500" /> Gaz sensorlar
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {GAS_SENSORS.map(s => {
+              const cfg = GAS_CFG[s.holat]
+              return (
+                <button key={s.id}
+                  onClick={() => setSelectedId(s.id === selectedId ? null : s.id)}
+                  className={`flex items-center gap-2 text-left p-2 rounded-lg transition-all ${
+                    selectedId === s.id
+                      ? 'ring-1'
+                      : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
+                  }`}
+                  style={selectedId === s.id ? {
+                    background: cfg.color + '18',
+                    outlineColor: cfg.color + '55',
+                    ringColor: cfg.color,
+                  } : {}}
+                >
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color }} />
+                  <div className="flex-1 min-w-0">
+                    <div className={`text-xs font-semibold truncate ${txt}`}>{s.zona}</div>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      <span className="text-xs font-bold" style={{ color: cfg.color }}>{s.ppm} ppm</span>
+                      <span className="text-xs px-1 rounded" style={{ background: cfg.bg, color: cfg.color }}>{cfg.label}</span>
+                    </div>
+                  </div>
+                  <ChevronRight size={12} className="text-slate-400 flex-shrink-0" />
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ═══ CENTER — Kamera grid ═══ */}
+      <div className="flex-1 flex flex-col gap-3 min-w-0">
+
+        {/* Kamera statistika */}
+        <div className={`backdrop-blur-md border rounded-xl px-4 py-2.5 flex items-center gap-4 shadow-sm ${card}`}>
+          <Camera size={14} style={{ color: '#b45309' }} />
+          <span className={`text-xs font-semibold ${txt}`}>Kamera nazorati</span>
+          <div className={`w-px h-4 ${dark ? 'bg-slate-600' : 'bg-slate-200'}`} />
+          <span className="text-xs" style={{ color: '#22c55e' }}>
+            <Eye size={11} className="inline mr-1" />{aktivCam} aktiv
+          </span>
+          <span className="text-xs" style={{ color: '#ef4444' }}>
+            <EyeOff size={11} className="inline mr-1" />{CAMERA_FEEDS.length - aktivCam} offline
+          </span>
+          <span className={`text-xs ml-auto ${sub}`}>
+            API kelganda real video stream ulanadi
+          </span>
+        </div>
+
+        {/* 2×3 camera grid */}
+        <div className="grid grid-cols-3 gap-3 flex-1">
+          {CAMERA_FEEDS.map(cam => {
+            const gas = GAS_SENSORS.find(s => s.id === cam.id)
+            const gasCfg = gas ? GAS_CFG[gas.holat] : null
+            const isSelected = selectedId === cam.id
+
+            return (
+              <button key={cam.id}
+                onClick={() => setSelectedId(cam.id === selectedId ? null : cam.id)}
+                className={`backdrop-blur-md border rounded-xl overflow-hidden shadow-sm flex flex-col text-left transition-all ${card} ${
+                  isSelected ? 'ring-2' : ''
+                }`}
+                style={isSelected ? { ringColor: '#b45309' } : {}}
+              >
+                {/* Camera frame */}
+                <div className="relative flex-1 min-h-[120px]"
+                  style={{ background: dark ? '#0f172a' : '#1e293b' }}>
+                  {cam.holat === 'aktiv' ? (
+                    <>
+                      {/* Placeholder grid — real video o'rniga */}
+                      <div className="absolute inset-0 flex items-center justify-center">
+                        <div className="text-center">
+                          <Camera size={28} className="text-slate-500 mx-auto mb-1.5" />
+                          <span className="text-xs text-slate-500">Stream kutilmoqda</span>
+                        </div>
+                      </div>
+                      {/* REC indicator */}
+                      <div className="absolute top-2 left-2 flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+                        <span className="text-xs text-red-400 font-semibold">REC</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <div className="text-center">
+                        <EyeOff size={24} className="text-slate-600 mx-auto mb-1" />
+                        <span className="text-xs text-slate-500">Offline</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Gas badge (agar yuqori/kritik) */}
+                  {gas && (gas.holat === 'yuqori' || gas.holat === 'kritik') && (
+                    <div className="absolute top-2 right-2">
+                      <span className="text-xs px-1.5 py-0.5 rounded-full font-semibold flex items-center gap-1"
+                        style={{ background: gasCfg!.color, color: '#fff' }}>
+                        <Flame size={9} /> {gas.ppm} ppm
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Aktiv/Offline status */}
+                  <div className="absolute bottom-2 right-2">
+                    <span className={`text-xs px-1.5 py-0.5 rounded-full font-semibold ${
+                      cam.holat === 'aktiv' ? 'bg-green-500/90 text-white' : 'bg-slate-600/90 text-slate-300'
+                    }`}>
+                      {cam.holat === 'aktiv' ? 'Aktiv' : 'Offline'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Info bar */}
+                <div className="px-3 py-2">
+                  <div className={`text-xs font-semibold truncate ${txt}`}>{cam.zona}</div>
+                  <div className="flex items-center justify-between mt-0.5">
+                    <span className={`text-xs ${sub}`}>{cam.nuqta}</span>
+                    {gas && gasCfg && (
+                      <span className="text-xs font-bold" style={{ color: gasCfg.color }}>
+                        {gas.ppm} ppm
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ═══ RIGHT — Tanlangan zona detayli ═══ */}
+      <div className="w-64 flex-shrink-0 flex flex-col gap-3">
+        {selected && selectedCam ? (
+          <>
+            {/* Zona header */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}
+              style={{ borderColor: GAS_CFG[selected.holat].color + '44' }}>
+              <div className={`text-sm font-bold mb-1 ${txt}`}>{selected.zona}</div>
+              <div className={`text-xs ${sub}`}>{selectedCam.nuqta} nuqtasi</div>
+
+              {/* Gaz holati big badge */}
+              <div className="flex items-center gap-2 mt-2">
+                <div className="flex-1 rounded-lg px-3 py-2 text-center"
+                  style={{ background: GAS_CFG[selected.holat].bg }}>
+                  <div className="text-2xl font-bold" style={{ color: GAS_CFG[selected.holat].color }}>
+                    {selected.ppm}
+                  </div>
+                  <div className="text-xs font-medium" style={{ color: GAS_CFG[selected.holat].color }}>
+                    ppm · {GAS_CFG[selected.holat].label}
+                  </div>
+                </div>
+              </div>
+
+              {/* Alert (kritik uchun) */}
+              {selected.holat === 'kritik' && (
+                <div className="mt-2 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-red-500/10 border border-red-500/30">
+                  <AlertTriangle size={12} className="text-red-500 flex-shrink-0" />
+                  <span className="text-xs text-red-600 dark:text-red-400 font-medium">
+                    Darhol tekshiruv kerak!
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Sensor ma'lumoti */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
+              <div className={`text-xs font-semibold mb-2 ${txt}`}>Sensor ma'lumoti</div>
+              {[
+                ['Sensor ID', selected.sensor],
+                ['Oxirgi o\'qish', selected.yangilangan],
+                ['Kamera', selectedCam.holat === 'aktiv' ? '🟢 Aktiv' : '⚫ Offline'],
+              ].map(([l, v]) => (
+                <div key={l} className={`flex justify-between text-xs py-1.5 border-b last:border-0 ${divider}`}>
+                  <span className={sub}>{l}</span>
+                  <span className={`font-semibold ${txt}`}>{v}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Haftalik gaz grafigi */}
+            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm flex-1 ${card}`}>
+              <div className={`text-xs font-semibold mb-3 flex items-center gap-1.5 ${txt}`}>
+                <Activity size={11} className="text-amber-500" /> Haftalik gaz darajasi (ppm)
+              </div>
+              <div className="flex items-end gap-1 h-24">
+                {weeklyData.map((val, i) => {
+                  const pct = maxWeekly > 0 ? (val / maxWeekly) * 100 : 0
+                  const barColor = val > 1500 ? '#ef4444' : val > 800 ? '#f97316' : val > 400 ? '#f59e0b' : '#22c55e'
+                  return (
+                    <div key={i} className="flex-1 flex flex-col items-center gap-1">
+                      <div className="w-full rounded-t-sm transition-all" style={{ height: `${pct}%`, background: barColor }} />
+                      <span className={`text-xs ${sub}`} style={{ fontSize: 9 }}>
+                        {WEEK_DAYS[i]}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              {/* Threshold lines legend */}
+              <div className="mt-2 flex flex-col gap-1">
+                {[
+                  { color: '#ef4444', label: '> 1500 — Kritik' },
+                  { color: '#f97316', label: '> 800 — Yuqori' },
+                  { color: '#f59e0b', label: '> 400 — Ehtiyot' },
+                  { color: '#22c55e', label: '< 400 — Normal' },
+                ].map(t => (
+                  <div key={t.label} className="flex items-center gap-1.5">
+                    <div className="w-2 h-2 rounded-sm flex-shrink-0" style={{ background: t.color }} />
+                    <span style={{ fontSize: 9, color: dark ? '#94a3b8' : '#64748b' }}>{t.label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className={`backdrop-blur-md border rounded-xl p-6 shadow-sm text-center ${card}`}>
+            <Camera size={32} className="mx-auto mb-2 opacity-20" style={{ color: '#b45309' }} />
+            <p className={`text-xs ${sub}`}>Zona tanlang</p>
+            <p className={`text-xs mt-1 ${sub}`} style={{ fontSize: 10 }}>
+              Kamera yoki sensor ma'lumotlarini ko'rish uchun chap/markaz paneldan tanlang
+            </p>
+          </div>
+        )}
+
+        {/* Umumiy ogohlantirish paneli */}
+        {kritikCount > 0 && (
+          <div className="backdrop-blur-md border border-red-500/40 rounded-xl p-3 shadow-sm bg-red-500/10">
+            <div className="flex items-center gap-2 mb-2">
+              <AlertTriangle size={14} className="text-red-500" />
+              <span className="text-xs font-bold text-red-600 dark:text-red-400">
+                {kritikCount} kritik ogohlantirish
+              </span>
+            </div>
+            {GAS_SENSORS.filter(s => s.holat === 'kritik').map(s => (
+              <div key={s.id} className="text-xs text-red-600 dark:text-red-400 py-1 border-b border-red-500/20 last:border-0">
+                {s.zona} — {s.ppm} ppm
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )
