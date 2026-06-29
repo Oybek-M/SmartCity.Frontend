@@ -25,6 +25,8 @@ export default function LoginPage() {
         role: data.role,
         orgId: data.orgId ?? undefined,
         isActive: true,
+        modules: data.modules,
+        districts: data.districts,
       }
       setAuth(data.token, user)
       navigate('/')
