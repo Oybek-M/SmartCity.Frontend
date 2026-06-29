@@ -56,27 +56,27 @@ export default function App() {
             <Route index                  element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard"      element={<DashboardPage />} />
             <Route path="modules"        element={<ModulesPage />} />
-            <Route path="map"            element={<MapPage />} />
-            <Route path="organizations"  element={<OrganizationsPage />} />
-            <Route path="organizations/:id" element={<OrganizationDetailPage />} />
+            <Route path="map"            element={<ProtectedRoute module="hudud"><MapPage /></ProtectedRoute>} />
+            <Route path="organizations"  element={<ProtectedRoute module="infrastructure"><OrganizationsPage /></ProtectedRoute>} />
+            <Route path="organizations/:id" element={<ProtectedRoute module="infrastructure"><OrganizationDetailPage /></ProtectedRoute>} />
             <Route path="buildings"      element={<BuildingsPage />} />
             <Route path="rooms"          element={<RoomsPage />} />
             <Route path="sensors"        element={<SensorsPage />} />
-            <Route path="alerts"         element={<AlertsPage />} />
-            <Route path="reports"        element={<ReportsPage />} />
+            <Route path="alerts"         element={<ProtectedRoute module="alerts"><AlertsPage /></ProtectedRoute>} />
+            <Route path="reports"        element={<ProtectedRoute module="reports"><ReportsPage /></ProtectedRoute>} />
             <Route path="issiqlik-nazorati" element={<Navigate to="/atrof-muhit?tab=issiqlik" replace />} />
-            <Route path="toza-hudud"        element={<TozaHududPage />} />
-            <Route path="obodonlashtirish"  element={<ObodonlashtirishPage />} />
-            <Route path="employees"          element={<EmployeesPage />} />
-            <Route path="infratuzilma"      element={<InfratuzilmaPage />} />
-            <Route path="atrof-muhit"       element={<AtrOfMuhitPage />} />
-            <Route path="camera"            element={<CameraPage />} />
-            <Route path="mobile"            element={<MobilePage />} />
-            <Route path="my-district"        element={<MyDistrictPage />} />
-            <Route path="bilim-markazi"      element={<BilimMarkaziPage />} />
-            <Route path="murojaat"           element={<MurojaatPage />} />
-            <Route path="yol-harakati"       element={<YolHarakatiPage />} />
-            <Route path="ai-assistant"        element={<AiAssistantPage />} />
+            <Route path="toza-hudud"        element={<ProtectedRoute module="hudud"><TozaHududPage /></ProtectedRoute>} />
+            <Route path="obodonlashtirish"  element={<ProtectedRoute module="hudud"><ObodonlashtirishPage /></ProtectedRoute>} />
+            <Route path="employees"          element={<ProtectedRoute module="services"><EmployeesPage /></ProtectedRoute>} />
+            <Route path="infratuzilma"      element={<ProtectedRoute module="infrastructure"><InfratuzilmaPage /></ProtectedRoute>} />
+            <Route path="atrof-muhit"       element={<ProtectedRoute module="monitoring"><AtrOfMuhitPage /></ProtectedRoute>} />
+            <Route path="camera"            element={<ProtectedRoute module="alerts"><CameraPage /></ProtectedRoute>} />
+            <Route path="mobile"            element={<ProtectedRoute module="infrastructure"><MobilePage /></ProtectedRoute>} />
+            <Route path="my-district"        element={<ProtectedRoute module="services"><MyDistrictPage /></ProtectedRoute>} />
+            <Route path="bilim-markazi"      element={<ProtectedRoute module="services"><BilimMarkaziPage /></ProtectedRoute>} />
+            <Route path="murojaat"           element={<ProtectedRoute module="services"><MurojaatPage /></ProtectedRoute>} />
+            <Route path="yol-harakati"       element={<ProtectedRoute module="services"><YolHarakatiPage /></ProtectedRoute>} />
+            <Route path="ai-assistant"        element={<ProtectedRoute module="services"><AiAssistantPage /></ProtectedRoute>} />
             <Route
               path="users"
               element={
