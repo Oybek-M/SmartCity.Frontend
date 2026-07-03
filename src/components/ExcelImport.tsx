@@ -33,6 +33,7 @@ interface Props {
   moduleKey: string
   moduleLabel: string
   fieldLabels: Record<string, string>
+  orgId: number
   onSuccess?: (result: CommitResult) => void
 }
 
@@ -40,7 +41,7 @@ type Stage = 'upload' | 'preview' | 'done'
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, onSuccess }: Props) {
+export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, orgId, onSuccess }: Props) {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
@@ -113,6 +114,7 @@ export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, onSuc
 
   async function runCommit() {
     if (!file || !preview) return
+    if (!orgId) { setError('Tashkilot tanlanmagan'); return }
     setLoading(true)
     setError(null)
     try {
@@ -121,6 +123,7 @@ export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, onSuc
       fd.append('mapping', JSON.stringify(mapping))
       fd.append('targetScript', script)
       fd.append('skipErrors', String(skipErrors))
+      fd.append('orgId', String(orgId))
       const { data } = await api.post<CommitResult>(
         `/import/${moduleKey}/commit`, fd,
         { headers: { 'Content-Type': 'multipart/form-data' } }
