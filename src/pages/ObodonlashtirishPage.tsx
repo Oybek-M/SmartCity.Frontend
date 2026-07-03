@@ -20,27 +20,28 @@ interface ObodonStatistic {
   vehicleTotal?: number; vehicleWorking?: number
 }
 interface Cemetery {
-  id: number; name: string; district: string; address?: string
+  id: number; orgId: number; orgName?: string; name: string; district: string; address?: string
   lat?: number; lon?: number; areaHa?: number; graveCount?: number
   managerName?: string; managerPhone?: string; notes?: string
 }
 interface CemeteryPage { total: number; page: number; pageSize: number; items: Cemetery[] }
 interface ObodonProject {
-  id: number; name: string; type?: string; status: string
+  id: number; orgId: number; orgName?: string; name: string; type?: string; status: string
   progress: number; budget?: number; spent?: number
   location?: string; lat?: number; lon?: number
   deadline?: string; responsible?: string
 }
 interface ProtectedTree {
-  id: number; treeType: string; location?: string; age?: number
+  id: number; orgId: number; orgName?: string; treeType: string; location?: string; age?: number
   heightM?: number; trunkCm?: number; status: string
   reason?: string; ecoNumber?: string; lat?: number; lon?: number
 }
 interface Vehicle {
-  id: number; category: string; name: string; model: string
+  id: number; orgId: number; orgName?: string; category: string; name: string; model: string
   manufactureYear?: number; isWorking: boolean
   plateNumber?: string; notes?: string
 }
+interface OrgLookup { id: number; name: string }
 
 // ── Color configs (backend status keys) ──────────────────────────────────────
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
@@ -84,17 +85,26 @@ function downloadXlsx(path: string, filename: string) {
   })
 }
 
-type CemForm = { name: string; district: string; address: string; lat: string; lon: string; areaHa: string; graveCount: string; managerName: string; managerPhone: string; notes: string }
-const CEMFORM0: CemForm = { name: '', district: '', address: '', lat: '', lon: '', areaHa: '', graveCount: '', managerName: '', managerPhone: '', notes: '' }
+type CemForm = { orgId: number; name: string; district: string; address: string; lat: string; lon: string; areaHa: string; graveCount: string; managerName: string; managerPhone: string; notes: string }
+const CEMFORM0: CemForm = { orgId: 0, name: '', district: '', address: '', lat: '', lon: '', areaHa: '', graveCount: '', managerName: '', managerPhone: '', notes: '' }
 
-type ProjForm = { name: string; type: string; status: string; progress: string; budget: string; spent: string; location: string; lat: string; lon: string; deadline: string; responsible: string }
-const PROJFORM0: ProjForm = { name: '', type: '', status: 'planned', progress: '0', budget: '', spent: '', location: '', lat: '', lon: '', deadline: '', responsible: '' }
+type ProjForm = { orgId: number; name: string; type: string; status: string; progress: string; budget: string; spent: string; location: string; lat: string; lon: string; deadline: string; responsible: string }
+const PROJFORM0: ProjForm = { orgId: 0, name: '', type: '', status: 'planned', progress: '0', budget: '', spent: '', location: '', lat: '', lon: '', deadline: '', responsible: '' }
 
-type TreeForm = { treeType: string; ecoNumber: string; status: string; location: string; age: string; heightM: string; trunkCm: string; reason: string; lat: string; lon: string }
-const TREEFORM0: TreeForm = { treeType: '', ecoNumber: '', status: 'healthy', location: '', age: '', heightM: '', trunkCm: '', reason: '', lat: '', lon: '' }
+type TreeForm = { orgId: number; treeType: string; ecoNumber: string; status: string; location: string; age: string; heightM: string; trunkCm: string; reason: string; lat: string; lon: string }
+const TREEFORM0: TreeForm = { orgId: 0, treeType: '', ecoNumber: '', status: 'healthy', location: '', age: '', heightM: '', trunkCm: '', reason: '', lat: '', lon: '' }
 
-type VehForm = { category: string; name: string; model: string; manufactureYear: string; isWorking: string; plateNumber: string; notes: string }
-const VEHFORM0: VehForm = { category: 'I-Avtotransport', name: '', model: '', manufactureYear: '', isWorking: 'true', plateNumber: '', notes: '' }
+type VehForm = { orgId: number; category: string; name: string; model: string; manufactureYear: string; isWorking: string; plateNumber: string; notes: string }
+const VEHFORM0: VehForm = { orgId: 0, category: 'I-Avtotransport', name: '', model: '', manufactureYear: '', isWorking: 'true', plateNumber: '', notes: '' }
+
+// ── Shared: tashkilot ro'yxati (global admin uchun tanlash, org-scoped user uchun avtomatik) ──
+function useOrgLookup(enabled: boolean) {
+  return useQuery<OrgLookup[]>({
+    queryKey: ['org-lookup'],
+    queryFn: () => api.get('/organizations/lookup').then(r => r.data),
+    enabled,
+  })
+}
 
 // ── Statistika Tab ────────────────────────────────────────────────────────────
 function StatistikaTab({ dark, card, txt, sub, divider }: {
@@ -231,8 +241,12 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
   const [page, setPage]             = useState(1)
   const PAGE_SIZE = 15
 
-  const { isAdminUp } = useAuthStore()
-  const isAdmin = isAdminUp()
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
   const qc = useQueryClient()
   type ModalT = 'create' | 'edit' | 'delete' | null
   const [modal, setModal] = useState<ModalT>(null)
@@ -254,7 +268,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
   }
   const createMut = useMutation({
     mutationFn: (d: CemForm) => api.post('/obodonlashtirish/qabristonlar', {
-      name: d.name, district: d.district, address: d.address || null,
+      orgId: d.orgId, name: d.name, district: d.district, address: d.address || null,
       lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
       areaHa: d.areaHa ? parseFloat(d.areaHa) : null, graveCount: d.graveCount ? parseInt(d.graveCount) : null,
       managerName: d.managerName || null, managerPhone: d.managerPhone || null, notes: d.notes || null,
@@ -263,7 +277,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
   })
   const editMut = useMutation({
     mutationFn: (d: CemForm) => api.put(`/obodonlashtirish/qabristonlar/${editItem!.id}`, {
-      name: d.name, district: d.district, address: d.address || null,
+      orgId: d.orgId, name: d.name, district: d.district, address: d.address || null,
       lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
       areaHa: d.areaHa ? parseFloat(d.areaHa) : null, graveCount: d.graveCount ? parseInt(d.graveCount) : null,
       managerName: d.managerName || null, managerPhone: d.managerPhone || null, notes: d.notes || null,
@@ -275,9 +289,10 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
     onSuccess: () => { invalidateCem(); setModal(null); setEditItem(null) },
   })
 
+  const openCreate = () => { setForm({ ...CEMFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
   const openEdit = (c: Cemetery) => {
     setEditItem(c)
-    setForm({ name: c.name, district: c.district, address: c.address ?? '', lat: c.lat?.toString() ?? '', lon: c.lon?.toString() ?? '', areaHa: c.areaHa?.toString() ?? '', graveCount: c.graveCount?.toString() ?? '', managerName: c.managerName ?? '', managerPhone: c.managerPhone ?? '', notes: c.notes ?? '' })
+    setForm({ orgId: c.orgId, name: c.name, district: c.district, address: c.address ?? '', lat: c.lat?.toString() ?? '', lon: c.lon?.toString() ?? '', areaHa: c.areaHa?.toString() ?? '', graveCount: c.graveCount?.toString() ?? '', managerName: c.managerName ?? '', managerPhone: c.managerPhone ?? '', notes: c.notes ?? '' })
     setModal('edit')
   }
   const openDelete = (c: Cemetery) => { setEditItem(c); setModal('delete') }
@@ -291,9 +306,9 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
     queryFn: () => api.get('/obodonlashtirish/qabristonlar/districts').then(r => r.data),
   })
   const { data: pageData, isLoading } = useQuery<CemeteryPage>({
-    queryKey: ['obodon-qabristonlar', page, search, district],
+    queryKey: ['obodon-qabristonlar', page, search, district, orgFilter],
     queryFn: () => api.get('/obodonlashtirish/qabristonlar', {
-      params: { page, pageSize: PAGE_SIZE, search: search || undefined, district: district || undefined },
+      params: { page, pageSize: PAGE_SIZE, search: search || undefined, district: district || undefined, orgId: orgFilter || undefined },
     }).then(r => r.data),
     placeholderData: prev => prev,
   })
@@ -371,17 +386,24 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
               className={`flex-1 text-xs bg-transparent focus:outline-none ${txt}`}
             />
           </div>
+          {isGlobalAdmin() && (
+            <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+              className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+              <option value={0}>Barcha tashkilotlar</option>
+              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )}
           <span className={`text-xs ${sub}`}>{pageData?.total ?? 0} ta</span>
           <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/qabristonlar/export', 'qabristonlar.xlsx')}>
             <Download size={10} /> Export
           </button>
-          {isAdmin && (
-            <button style={impBtn} onClick={() => setShowImport(true)}>
+          {canManage && (
+            <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}>
               <Upload size={10} /> Import
             </button>
           )}
-          {isAdmin && (
-            <button style={addBtn} onClick={() => { setForm(CEMFORM0); setModal('create') }}>
+          {canManage && (
+            <button style={addBtn} onClick={openCreate}>
               <Plus size={10} /> Qo'shish
             </button>
           )}
@@ -404,10 +426,10 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className={`border-b ${divider}`}>
-                      {['Nomi', 'Tuman', 'Maydon', 'Qabrlar', 'GPS'].map(h => (
+                      {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Nomi', 'Tuman', 'Maydon', 'Qabrlar', 'GPS'].map(h => (
                         <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                       ))}
-                      {isAdmin && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
+                      {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -417,6 +439,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === c.id ? 'bg-violet-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{c.orgName}</td>}
                         <td className={`px-3 py-2 font-medium ${txt}`} style={{ fontSize: 11 }}>{c.name}</td>
                         <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{c.district}</td>
                         <td className={`px-3 py-2 ${sub}`}>{c.areaHa != null ? `${c.areaHa} ga` : '—'}</td>
@@ -426,7 +449,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                             {c.lat ? '✓' : '—'}
                           </span>
                         </td>
-                        {isAdmin && (
+                        {canManage && (
                           <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex items-center gap-1">
                               <button onClick={() => openEdit(c)} style={{ color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}><Pencil size={12} /></button>
@@ -437,7 +460,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                       </tr>
                     ))}
                     {!pageData?.items.length && (
-                      <tr><td colSpan={isAdmin ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>Ma'lumot topilmadi</td></tr>
+                      <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>Ma'lumot topilmadi</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -519,6 +542,15 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? 'Yangi qabriston' : 'Qabriston tahrirlash'} onClose={() => setModal(null)} size="md">
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column' }}>
+                <label style={lbl}>Tashkilot *</label>
+                <select style={inp} value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             {([
               ['name', 'Nomi *', 'text'],
               ['district', 'Tuman', 'text'],
@@ -543,9 +575,9 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'transparent', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
             <button
-              disabled={!form.name || createMut.isPending || editMut.isPending}
+              disabled={!form.name || !form.orgId || createMut.isPending || editMut.isPending}
               onClick={() => modal === 'create' ? createMut.mutate(form) : editMut.mutate(form)}
-              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.name ? 0.5 : 1 }}>
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: (!form.name || !form.orgId) ? 0.5 : 1 }}>
               {(createMut.isPending || editMut.isPending) ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
           </div>
@@ -574,6 +606,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
             moduleKey="qabriston"
             moduleLabel="Qabristonlar"
             fieldLabels={{ nomi: 'Nomi', tuman: 'Tuman', gps: 'GPS', maydoni: 'Maydon (ga)', qabrlar: 'Qabrlar', mas_ism: "Mas'ul ismi", mas_tel: 'Telefon', izoh: 'Izoh' }}
+            orgId={importOrgId}
             onSuccess={() => { invalidateCem(); setShowImport(false) }}
           />
         </Modal>
@@ -590,8 +623,12 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
   const [filterStatus, setFilterStatus] = useState('')
   const [activeLayer, setActiveLayer]  = useState('loyihalar')
 
-  const { isAdminUp } = useAuthStore()
-  const isAdmin = isAdminUp()
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
   const qc = useQueryClient()
   type ModalT = 'create' | 'edit' | 'delete' | null
   const [modal, setModal] = useState<ModalT>(null)
@@ -608,7 +645,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
   const invalidateProj = () => qc.invalidateQueries({ queryKey: ['obodon-loyihalar'], exact: false })
   const createMut = useMutation({
     mutationFn: (d: ProjForm) => api.post('/obodonlashtirish/loyihalar', {
-      id: 0, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
+      id: 0, orgId: d.orgId, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
       budget: d.budget ? parseFloat(d.budget) : null, spent: d.spent ? parseFloat(d.spent) : null,
       location: d.location || null, lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
       deadline: d.deadline || null, responsible: d.responsible || null,
@@ -617,7 +654,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
   })
   const editMut = useMutation({
     mutationFn: (d: ProjForm) => api.put(`/obodonlashtirish/loyihalar/${editItem!.id}`, {
-      id: editItem!.id, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
+      id: editItem!.id, orgId: d.orgId, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
       budget: d.budget ? parseFloat(d.budget) : null, spent: d.spent ? parseFloat(d.spent) : null,
       location: d.location || null, lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
       deadline: d.deadline || null, responsible: d.responsible || null,
@@ -628,17 +665,18 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
     mutationFn: () => api.delete(`/obodonlashtirish/loyihalar/${editItem!.id}`),
     onSuccess: () => { invalidateProj(); setModal(null); setEditItem(null) },
   })
+  const openCreate = () => { setForm({ ...PROJFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
   const openEdit = (p: ObodonProject) => {
     setEditItem(p)
-    setForm({ name: p.name, type: p.type ?? '', status: p.status, progress: p.progress.toString(), budget: p.budget?.toString() ?? '', spent: p.spent?.toString() ?? '', location: p.location ?? '', lat: p.lat?.toString() ?? '', lon: p.lon?.toString() ?? '', deadline: p.deadline ? p.deadline.slice(0, 10) : '', responsible: p.responsible ?? '' })
+    setForm({ orgId: p.orgId, name: p.name, type: p.type ?? '', status: p.status, progress: p.progress.toString(), budget: p.budget?.toString() ?? '', spent: p.spent?.toString() ?? '', location: p.location ?? '', lat: p.lat?.toString() ?? '', lon: p.lon?.toString() ?? '', deadline: p.deadline ? p.deadline.slice(0, 10) : '', responsible: p.responsible ?? '' })
     setModal('edit')
   }
   const openDelete = (p: ObodonProject) => { setEditItem(p); setModal('delete') }
 
   const { data: projects = [], isLoading } = useQuery<ObodonProject[]>({
-    queryKey: ['obodon-loyihalar', filterStatus],
+    queryKey: ['obodon-loyihalar', filterStatus, orgFilter],
     queryFn: () => api.get('/obodonlashtirish/loyihalar', {
-      params: { status: filterStatus || undefined },
+      params: { status: filterStatus || undefined, orgId: orgFilter || undefined },
     }).then(r => r.data),
   })
 
@@ -780,9 +818,16 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
           <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
             <TreePine size={13} className="text-blue-600" /> Loyihalar portfeli
             <div className="ml-auto flex items-center gap-1.5">
+              {isGlobalAdmin() && (
+                <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+                  className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+                  <option value={0}>Barcha tashkilotlar</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              )}
               <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/loyihalar/export', 'loyihalar.xlsx')}><Download size={10} /> Export</button>
-              {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
-              {isAdmin && <button style={addBtn} onClick={() => { setForm(PROJFORM0); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
+              {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+              {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
             </div>
           </div>
           {isLoading ? <Spin sub={sub} /> : (
@@ -790,10 +835,10 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
               <table className="w-full text-xs">
                 <thead>
                   <tr className={`border-b ${divider}`}>
-                    {['Loyiha', 'Holat', 'Bajarildi', 'Muddat', "Mas'ul"].map(h => (
+                    {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Loyiha', 'Holat', 'Bajarildi', 'Muddat', "Mas'ul"].map(h => (
                       <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                     ))}
-                    {isAdmin && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
+                    {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -805,6 +850,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === p.id ? 'bg-blue-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`}>{p.orgName}</td>}
                         <td className={`px-3 py-2 font-medium ${txt}`}>{p.name}</td>
                         <td className="px-3 py-2">
                           <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
@@ -826,7 +872,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                           {p.deadline ? p.deadline.slice(0, 10) : '—'}
                         </td>
                         <td className={`px-3 py-2 ${sub}`}>{p.responsible ?? '—'}</td>
-                        {isAdmin && (
+                        {canManage && (
                           <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex gap-1">
                               <button onClick={() => openEdit(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
@@ -838,7 +884,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                     )
                   })}
                   {!projects.length && (
-                    <tr><td colSpan={isAdmin ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
+                    <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
                       Loyihalar yo'q. Excel import orqali qo'shing.
                     </td></tr>
                   )}
@@ -958,6 +1004,15 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? "Yangi loyiha" : "Loyihani tahrirlash"} onClose={() => setModal(null)}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1' }}>
+                <div style={lbl}>Tashkilot *</div>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             {([['name','Nomi'],['type','Turi'],['location','Joylashuv'],['responsible',"Mas'ul"],['lat','Kenglik'],['lon','Uzunlik'],['budget','Byudjet (UZS)'],['spent','Sarflangan'],['deadline','Muddat'],['progress','Bajarildi (%)'],['status','Holat']] as [keyof ProjForm, string][]).map(([k, label]) => (
               <div key={k} style={{ gridColumn: k === 'name' || k === 'location' ? '1/-1' : undefined }}>
                 <div style={lbl}>{label}</div>
@@ -978,12 +1033,9 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
-            <button disabled={createMut.isPending || editMut.isPending}
-              onClick={() => {
-                const body = { name: form.name, type: form.type, status: form.status, progress: Number(form.progress), budget: form.budget ? Number(form.budget) : null, spent: form.spent ? Number(form.spent) : null, location: form.location, lat: form.lat ? Number(form.lat) : null, lon: form.lon ? Number(form.lon) : null, deadline: form.deadline || null, responsible: form.responsible || null }
-                modal === 'create' ? createMut.mutate({ ...body, id: 0 }) : editMut.mutate({ ...body, id: editItem!.id })
-              }}
-              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+            <button disabled={createMut.isPending || editMut.isPending || !form.orgId}
+              onClick={() => modal === 'create' ? createMut.mutate(form) : editMut.mutate(form)}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
               {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
           </div>
@@ -1013,6 +1065,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
             moduleKey="loyiha"
             moduleLabel="Loyihalar"
             fieldLabels={{ nomi: 'Loyiha nomi', tur: 'Turi', holati: 'Holati', bajarildi: 'Bajarildi (%)', byudjet: 'Byudjet', sarflangan: 'Sarflangan', joylashuv: 'Joylashuv', gps: 'GPS', muddat: 'Muddat', masul: "Mas'ul" }}
+            orgId={importOrgId}
             onSuccess={() => { invalidateProj(); setShowImport(false) }}
           />
         </Modal>
@@ -1029,8 +1082,12 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
   const [filterStatus, setFilterStatus] = useState('barchasi')
   const [search, setSearch]             = useState('')
 
-  const { isAdminUp } = useAuthStore()
-  const isAdmin = isAdminUp()
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
   const qc = useQueryClient()
   type ModalT = 'create' | 'edit' | 'delete' | null
   const [modal, setModal]     = useState<ModalT>(null)
@@ -1049,12 +1106,13 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
   const editMut   = useMutation({ mutationFn: (d: ProtectedTree) => api.put(`/obodonlashtirish/daraxtlar/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateTree(); setModal(null) } })
   const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/obodonlashtirish/daraxtlar/${id}`), onSuccess: () => { invalidateTree(); setModal(null) } })
 
-  const openEdit   = (t: ProtectedTree) => { setEditItem(t); setForm({ treeType: t.treeType, ecoNumber: t.ecoNumber ?? '', status: t.status, location: t.location ?? '', age: t.age != null ? String(t.age) : '', heightM: t.heightM != null ? String(t.heightM) : '', trunkCm: t.trunkCm != null ? String(t.trunkCm) : '', reason: t.reason ?? '', lat: t.lat != null ? String(t.lat) : '', lon: t.lon != null ? String(t.lon) : '' }); setModal('edit') }
+  const openCreate = () => { setForm({ ...TREEFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
+  const openEdit   = (t: ProtectedTree) => { setEditItem(t); setForm({ orgId: t.orgId, treeType: t.treeType, ecoNumber: t.ecoNumber ?? '', status: t.status, location: t.location ?? '', age: t.age != null ? String(t.age) : '', heightM: t.heightM != null ? String(t.heightM) : '', trunkCm: t.trunkCm != null ? String(t.trunkCm) : '', reason: t.reason ?? '', lat: t.lat != null ? String(t.lat) : '', lon: t.lon != null ? String(t.lon) : '' }); setModal('edit') }
   const openDelete = (t: ProtectedTree) => { setEditItem(t); setModal('delete') }
 
   const { data: trees = [], isLoading } = useQuery<ProtectedTree[]>({
-    queryKey: ['obodon-daraxtlar'],
-    queryFn: () => api.get('/obodonlashtirish/daraxtlar').then(r => r.data),
+    queryKey: ['obodon-daraxtlar', orgFilter],
+    queryFn: () => api.get('/obodonlashtirish/daraxtlar', { params: { orgId: orgFilter || undefined } }).then(r => r.data),
   })
 
   const filtered = trees.filter(t => {
@@ -1194,9 +1252,16 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
             <ShieldCheck size={13} className="text-green-600" /> Himoya ostidagi daraxtlar
             <span className={sub}>{filtered.length} ta</span>
             <div className="ml-auto flex items-center gap-1.5">
+              {isGlobalAdmin() && (
+                <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+                  className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+                  <option value={0}>Barcha tashkilotlar</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              )}
               <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/daraxtlar/export', 'daraxtlar.xlsx')}><Download size={10} /> Export</button>
-              {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
-              {isAdmin && <button style={addBtn} onClick={() => { setForm(TREEFORM0); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
+              {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+              {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
             </div>
           </div>
           {isLoading ? <Spin sub={sub} /> : (
@@ -1204,10 +1269,10 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
               <table className="w-full text-xs">
                 <thead>
                   <tr className={`border-b ${divider}`}>
-                    {['Raqam', 'Tur', 'Yosh', 'Holat', 'Joylashuv'].map(h => (
+                    {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Raqam', 'Tur', 'Yosh', 'Holat', 'Joylashuv'].map(h => (
                       <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                     ))}
-                    {isAdmin && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
+                    {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -1219,6 +1284,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === t.id ? 'bg-green-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{t.orgName}</td>}
                         <td className="px-3 py-2 font-mono font-semibold text-green-600" style={{ fontSize: 10 }}>
                           {t.ecoNumber ?? '—'}
                         </td>
@@ -1229,7 +1295,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                             style={{ background: cfg.bg, color: cfg.dot }}>{cfg.text}</span>
                         </td>
                         <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{t.location ?? '—'}</td>
-                        {isAdmin && (
+                        {canManage && (
                           <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
                             <div className="flex gap-1">
                               <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
@@ -1241,7 +1307,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                     )
                   })}
                   {!filtered.length && (
-                    <tr><td colSpan={isAdmin ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
+                    <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
                       Ma'lumot topilmadi
                     </td></tr>
                   )}
@@ -1361,6 +1427,15 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? "Yangi daraxt" : "Daraxtni tahrirlash"} onClose={() => setModal(null)}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1' }}>
+                <div style={lbl}>Tashkilot *</div>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             {([['treeType','Daraxt turi'],['ecoNumber','Eko raqami'],['status','Holat'],['location','Joylashuv'],['age','Yoshi'],['heightM','Balandlik (m)'],['trunkCm','Qalinlik (sm)'],['lat','Kenglik'],['lon','Uzunlik'],['reason','Himoya sababi']] as [keyof TreeForm, string][]).map(([k, label]) => (
               <div key={k} style={{ gridColumn: k === 'treeType' || k === 'location' || k === 'reason' ? '1/-1' : undefined }}>
                 <div style={lbl}>{label}</div>
@@ -1381,12 +1456,12 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
             <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
-            <button disabled={createMut.isPending || editMut.isPending}
+            <button disabled={createMut.isPending || editMut.isPending || !form.orgId}
               onClick={() => {
-                const body = { treeType: form.treeType, ecoNumber: form.ecoNumber || null, status: form.status, location: form.location || null, age: form.age ? Number(form.age) : null, heightM: form.heightM ? Number(form.heightM) : null, trunkCm: form.trunkCm ? Number(form.trunkCm) : null, reason: form.reason || null, lat: form.lat ? Number(form.lat) : null, lon: form.lon ? Number(form.lon) : null }
+                const body = { orgId: form.orgId, treeType: form.treeType, ecoNumber: form.ecoNumber || null, status: form.status, location: form.location || null, age: form.age ? Number(form.age) : null, heightM: form.heightM ? Number(form.heightM) : null, trunkCm: form.trunkCm ? Number(form.trunkCm) : null, reason: form.reason || null, lat: form.lat ? Number(form.lat) : null, lon: form.lon ? Number(form.lon) : null }
                 modal === 'create' ? createMut.mutate({ ...body, id: 0 } as ProtectedTree) : editMut.mutate({ ...body, id: editItem!.id } as ProtectedTree)
               }}
-              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
               {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
             </button>
           </div>
@@ -1414,6 +1489,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
           <ExcelImport
             moduleKey="daraxt"
             moduleLabel="Himoya ostidagi daraxtlar"
+            orgId={importOrgId}
             fieldLabels={{ tur: 'Daraxt turi', joylashuv: 'Joylashuv', yoshi: 'Yoshi', balandlik: 'Balandlik (m)', qalinlik: 'Qalinlik (sm)', holati: 'Holati', gps: 'GPS', eko_raqam: 'Eko raqam', sabab: 'Himoya sababi' }}
             onSuccess={() => { invalidateTree(); setShowImport(false) }}
           />
@@ -1427,9 +1503,16 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
 function TransportTab({ dark, card, txt, sub, divider }: {
   dark: boolean; card: string; txt: string; sub: string; divider: string
 }) {
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+
   const { data: vehicles, isLoading } = useQuery<Vehicle[]>({
-    queryKey: ['obodon-transport'],
-    queryFn: () => api.get('/obodonlashtirish/transport').then(r => r.data),
+    queryKey: ['obodon-transport', orgFilter],
+    queryFn: () => api.get('/obodonlashtirish/transport', { params: { orgId: orgFilter || undefined } }).then(r => r.data),
   })
 
   const catI  = vehicles?.filter(v => v.category === 'I-Avtotransport')  ?? []
@@ -1437,8 +1520,6 @@ function TransportTab({ dark, card, txt, sub, divider }: {
   const working = vehicles?.filter(v => v.isWorking).length ?? 0
   const total   = vehicles?.length ?? 0
 
-  const { isAdminUp } = useAuthStore()
-  const isAdmin = isAdminUp()
   const qc = useQueryClient()
   type ModalT = 'create' | 'edit' | 'delete' | null
   const [modal, setModal]       = useState<ModalT>(null)
@@ -1457,7 +1538,7 @@ function TransportTab({ dark, card, txt, sub, divider }: {
   const editMut   = useMutation({ mutationFn: (d: Vehicle) => api.put(`/obodonlashtirish/transport/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateVeh(); setModal(null) } })
   const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/obodonlashtirish/transport/${id}`), onSuccess: () => { invalidateVeh(); setModal(null) } })
 
-  const openEdit   = (v: Vehicle) => { setEditItem(v); setForm({ category: v.category, name: v.name, model: v.model ?? '', manufactureYear: v.manufactureYear != null ? String(v.manufactureYear) : '', isWorking: String(v.isWorking), plateNumber: v.plateNumber ?? '', notes: v.notes ?? '' }); setModal('edit') }
+  const openEdit   = (v: Vehicle) => { setEditItem(v); setForm({ orgId: v.orgId, category: v.category, name: v.name, model: v.model ?? '', manufactureYear: v.manufactureYear != null ? String(v.manufactureYear) : '', isWorking: String(v.isWorking), plateNumber: v.plateNumber ?? '', notes: v.notes ?? '' }); setModal('edit') }
   const openDelete = (v: Vehicle) => { setEditItem(v); setModal('delete') }
 
   if (isLoading) return <div className="flex-1 flex items-center justify-center"><Spin sub={sub} /></div>
@@ -1469,25 +1550,33 @@ function TransportTab({ dark, card, txt, sub, divider }: {
         <span className={`text-sm font-semibold ${txt}`}>{title}</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
           <span className="text-xs font-bold" style={{ color }}>{items.length} ta</span>
+          {isGlobalAdmin() && (
+            <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+              className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+              <option value={0}>Barcha tashkilotlar</option>
+              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )}
           <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/transport/export', 'transport.xlsx')}><Download size={10} /> Export</button>
-          {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
-          {isAdmin && <button style={addBtn} onClick={() => { setForm({ ...VEHFORM0, category }); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
+          {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+          {canManage && <button style={addBtn} onClick={() => { setForm({ ...VEHFORM0, category, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
         </div>
       </div>
       <div className="overflow-x-auto">
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
           <thead>
             <tr className={dark ? 'bg-white/5' : 'bg-slate-50'}>
-              {['#', 'Nomi', 'Model', 'Yili', 'Raqam', 'Holati'].map((h, i) => (
+              {[...(isGlobalAdmin() ? ['Tashkilot'] : []), '#', 'Nomi', 'Model', 'Yili', 'Raqam', 'Holati'].map((h, i) => (
                 <th key={i} style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 600, fontSize: 11 }}
                   className={sub}>{h}</th>
               ))}
-              {isAdmin && <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 600, fontSize: 11 }} className={sub}></th>}
+              {canManage && <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 600, fontSize: 11 }} className={sub}></th>}
             </tr>
           </thead>
           <tbody>
             {items.map((v, idx) => (
               <tr key={v.id} style={{ borderTop: `1px solid ${dark ? '#1e293b' : '#f1f5f9'}` }}>
+                {isGlobalAdmin() && <td style={{ padding: '8px 12px' }} className={sub}>{v.orgName}</td>}
                 <td style={{ padding: '8px 12px' }} className={sub}>{idx + 1}</td>
                 <td style={{ padding: '8px 12px', fontWeight: 500 }} className={txt}>{v.name}</td>
                 <td style={{ padding: '8px 12px' }} className={sub}>{v.model}</td>
@@ -1506,7 +1595,7 @@ function TransportTab({ dark, card, txt, sub, divider }: {
                     {v.isWorking ? 'Ishlamoqda' : 'Ta\'mirda'}
                   </span>
                 </td>
-                {isAdmin && (
+                {canManage && (
                   <td style={{ padding: '8px 12px' }}>
                     <div style={{ display: 'flex', gap: 4 }}>
                       <button onClick={() => openEdit(v)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
@@ -1546,6 +1635,14 @@ function TransportTab({ dark, card, txt, sub, divider }: {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? 'Yangi transport' : 'Tahrirlash'} onClose={() => setModal(null)}>
           <div style={{ display: 'grid', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div><label style={lbl}>Tashkilot *</label>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             <div><label style={lbl}>Kategoriya</label>
               <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} style={inp}>
                 <option value="I-Avtotransport">I — Avtotransport</option>
@@ -1579,11 +1676,11 @@ function TransportTab({ dark, card, txt, sub, divider }: {
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
-              <button disabled={createMut.isPending || editMut.isPending} onClick={() => {
+              <button disabled={createMut.isPending || editMut.isPending || !form.orgId} onClick={() => {
                 const d = { ...form, manufactureYear: form.manufactureYear ? Number(form.manufactureYear) : null, isWorking: form.isWorking === 'true' } as unknown as Vehicle
                 if (modal === 'create') createMut.mutate(d)
                 else if (editItem) editMut.mutate({ ...d, id: editItem.id })
-              }} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              }} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
                 {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
               </button>
             </div>
@@ -1610,6 +1707,7 @@ function TransportTab({ dark, card, txt, sub, divider }: {
           <ExcelImport
             moduleKey="transport"
             moduleLabel="Transport vositalari"
+            orgId={importOrgId}
             fieldLabels={{ toifa: 'Toifasi', nomi: 'Nomi', modeli: 'Modeli', yili: 'Ishlab chiqarilgan yil', raqami: 'Davlat raqami', holati: 'Holati', izoh: 'Izoh' }}
             onSuccess={() => { invalidateVeh(); setShowImport(false) }}
           />

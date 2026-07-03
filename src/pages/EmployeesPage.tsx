@@ -1,10 +1,16 @@
 import { type CSSProperties, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Users, Search, Loader2, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Download } from 'lucide-react'
+import { Users, Search, Loader2, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Download, Upload } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import { useAuthStore } from '../store/auth'
 import Modal from '../components/Modal'
+import ExcelImport from '../components/ExcelImport'
 import { api } from '../lib/api'
+
+const EMPLOYEE_FIELD_LABELS: Record<string, string> = {
+  fullname: 'F.I.Sh.', lavozim: 'Lavozim', bolim: "Bo'lim",
+  tugilgan: "Tug'ilgan sana", manzil: 'Manzil', telefon: 'Telefon',
+}
 
 interface Employee {
   id: number
@@ -70,6 +76,8 @@ export default function EmployeesPage() {
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<Employee | null>(null)
   const [form, setForm]         = useState<EmpForm>(EMPFORM0)
+  const [showImport, setShowImport] = useState(false)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
 
   const { data: orgs = [] } = useQuery<OrgLookup[]>({
     queryKey: ['org-lookup'],
@@ -206,6 +214,15 @@ export default function EmployeesPage() {
           </select>
         )}
         <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx')}><Download size={12} /> Export</button>
+        {canManage && (
+          <button
+            style={{ ...expBtn, opacity: importOrgId ? 1 : 0.5 }}
+            onClick={() => importOrgId && setShowImport(true)}
+            title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}
+          >
+            <Upload size={12} /> Import
+          </button>
+        )}
         {canManage && <button style={addBtn} onClick={openCreate}><Plus size={12} /> Qo'shish</button>}
       </div>
 
@@ -382,6 +399,18 @@ export default function EmployeesPage() {
               {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
             </button>
           </div>
+        </Modal>
+      )}
+
+      {showImport && (
+        <Modal title="Excel Import — Xodimlar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="xodim"
+            moduleLabel="Xodimlar"
+            fieldLabels={EMPLOYEE_FIELD_LABELS}
+            orgId={importOrgId}
+            onSuccess={() => { invalidateEmps(); setShowImport(false) }}
+          />
         </Modal>
       )}
     </div>
