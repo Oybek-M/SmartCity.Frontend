@@ -8,7 +8,7 @@ import Pagination from '../components/Pagination'
 import { usePermission } from '../hooks/usePermission'
 import { Building2, Plus, Pencil, Trash2, Activity, CheckCircle, Search, ArrowUpDown, X } from 'lucide-react'
 
-const empty = { typeId: 1, name: '', fullName: '', address: '', phone: '', responsible: '' }
+const empty = { typeId: 1, name: '', fullName: '', district: '', address: '', phone: '', responsible: '' }
 
 const SORT_OPTIONS = [
   { value: 'name_asc',     label: 'Nomi A→Z' },
@@ -31,6 +31,7 @@ export default function OrganizationsPage() {
   // Search / filter / sort state
   const [search, setSearch]       = useState('')
   const [typeFilter, setTypeFilter] = useState<number>(0)
+  const [districtFilter, setDistrictFilter] = useState('')
   const [sortBy, setSortBy]       = useState('name_asc')
 
   const { data, isLoading } = useQuery({
@@ -42,6 +43,13 @@ export default function OrganizationsPage() {
   const { data: types = [] } = useQuery({
     queryKey: ['org-types'],
     queryFn: () => api.get<OrgType[]>('/organizations/types').then(r => r.data),
+  })
+
+  const { data: districts = [] } = useQuery({
+    queryKey: ['mfy-districts'],
+    queryFn: () => api.get<{ district: string }[]>('/murojaatlar/mfylar').then(r =>
+      Array.from(new Set(r.data.map(m => m.district))).sort()
+    ),
   })
 
   // Client-side filter + sort
@@ -58,6 +66,9 @@ export default function OrganizationsPage() {
     if (typeFilter) {
       list = list.filter(o => o.type?.id === typeFilter)
     }
+    if (districtFilter) {
+      list = list.filter(o => o.district === districtFilter)
+    }
     switch (sortBy) {
       case 'name_desc':    list.sort((a, b) => b.name.localeCompare(a.name)); break
       case 'sensors_desc': list.sort((a, b) => (b.totalSensors ?? 0) - (a.totalSensors ?? 0)); break
@@ -66,9 +77,9 @@ export default function OrganizationsPage() {
       default: list.sort((a, b) => a.name.localeCompare(b.name))
     }
     return list
-  }, [allOrgs, search, typeFilter, sortBy])
+  }, [allOrgs, search, typeFilter, districtFilter, sortBy])
 
-  const hasFilter = search || typeFilter || sortBy !== 'name_asc'
+  const hasFilter = search || typeFilter || districtFilter || sortBy !== 'name_asc'
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['organizations'] })
 
@@ -93,7 +104,7 @@ export default function OrganizationsPage() {
   function openCreate() { setForm(empty); setModal('create') }
   function openEdit(o: Organization) {
     setSelected(o)
-    setForm({ typeId: o.type?.id ?? 1, name: o.name, fullName: o.fullName ?? '', address: o.address ?? '', phone: o.phone ?? '', responsible: o.responsible ?? '' })
+    setForm({ typeId: o.type?.id ?? 1, name: o.name, fullName: o.fullName ?? '', district: o.district ?? '', address: o.address ?? '', phone: o.phone ?? '', responsible: o.responsible ?? '' })
     setModal('edit')
   }
   function openDelete(o: Organization) { setSelected(o); setModal('delete') }
@@ -151,6 +162,16 @@ export default function OrganizationsPage() {
             {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
 
+          {/* District filter */}
+          <select
+            value={districtFilter}
+            onChange={e => setDistrictFilter(e.target.value)}
+            className="bg-slate-50/80 dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-400"
+          >
+            <option value="">Barcha tumanlar</option>
+            {districts.map(d => <option key={d} value={d}>{d}</option>)}
+          </select>
+
           {/* Sort */}
           <div className="flex items-center gap-2">
             <ArrowUpDown size={14} className="text-slate-400 dark:text-slate-500 flex-shrink-0" />
@@ -166,7 +187,7 @@ export default function OrganizationsPage() {
           {/* Clear all */}
           {hasFilter && (
             <button
-              onClick={() => { setSearch(''); setTypeFilter(0); setSortBy('name_asc') }}
+              onClick={() => { setSearch(''); setTypeFilter(0); setDistrictFilter(''); setSortBy('name_asc') }}
               className="flex items-center gap-1 px-3 py-2 text-xs text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors border border-red-200 dark:border-red-800/50"
             >
               <X size={12} /> Tozalash
@@ -188,7 +209,7 @@ export default function OrganizationsPage() {
         </div>
       ) : orgs.length === 0 ? (
         <div className="text-center py-20 text-slate-400 dark:text-slate-500">
-          {search || typeFilter ? 'Qidiruv natijasi topilmadi' : 'Hali tashkilot yo\'q'}
+          {search || typeFilter || districtFilter ? 'Qidiruv natijasi topilmadi' : 'Hali tashkilot yo\'q'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -202,6 +223,7 @@ export default function OrganizationsPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">{o.name}</p>
+                    {o.district && <p className="text-xs text-blue-600 dark:text-blue-400 truncate">{o.district}</p>}
                     {o.fullName && <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{o.fullName}</p>}
                   </div>
                   <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${o.isActive ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400'}`}>
@@ -245,6 +267,13 @@ export default function OrganizationsPage() {
               <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Turi *</label>
               <select value={form.typeId} onChange={f('typeId')} className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400">
                 {types.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Tuman/shahar (filial) *</label>
+              <select value={form.district} onChange={f('district')} className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400">
+                <option value="">— tanlang —</option>
+                {districts.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
             <Field label="Qisqa nomi *" value={form.name} onChange={f('name')} placeholder="1-maktab" />

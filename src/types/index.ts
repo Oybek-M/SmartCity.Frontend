@@ -45,6 +45,7 @@ export interface Organization {
   id: number
   name: string
   fullName: string | null
+  district?: string | null
   address: string | null
   phone: string | null
   responsible: string | null
