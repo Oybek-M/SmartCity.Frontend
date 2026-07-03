@@ -30,6 +30,7 @@ import BilimMarkaziPage from './pages/BilimMarkaziPage'
 import MurojaatPage from './pages/MurojaatPage'
 import YolHarakatiPage from './pages/YolHarakatiPage'
 import AiAssistantPage from './pages/AiAssistantPage'
+import FarovonHayotPage from './pages/FarovonHayotPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -77,6 +78,7 @@ export default function App() {
             <Route path="murojaat"           element={<ProtectedRoute module="services"><MurojaatPage /></ProtectedRoute>} />
             <Route path="yol-harakati"       element={<ProtectedRoute module="services"><YolHarakatiPage /></ProtectedRoute>} />
             <Route path="ai-assistant"        element={<ProtectedRoute module="services"><AiAssistantPage /></ProtectedRoute>} />
+            <Route path="farovon-hayot"       element={<ProtectedRoute module="services"><FarovonHayotPage /></ProtectedRoute>} />
             <Route
               path="users"
               element={
