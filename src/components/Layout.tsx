@@ -75,6 +75,7 @@ const SIDE_GROUPS: SideGroup[] = [
       { label: 'Xodimlar',              to: '/employees',     navKey: 'employees' },
       { label: "Sun'iy intellekt",      to: '/ai-assistant',  navKey: 'ai-assistant' },
       { label: 'Mening hududim',        to: '/my-district',   navKey: 'my-district' },
+      { label: 'Farovon hayot',         to: '/farovon-hayot', navKey: 'farovon-hayot' },
     ],
   },
   {
