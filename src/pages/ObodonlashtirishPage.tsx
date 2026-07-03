@@ -4,12 +4,13 @@ import {
   TreePine, Bot, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight,
   DollarSign, Hammer, ShieldCheck, Leaf, Info, Search,
-  MapPin, Flower2, Truck, Loader2, Plus, Pencil, Trash2, Download,
+  MapPin, Flower2, Truck, Loader2, Plus, Pencil, Trash2, Download, Upload,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import { useAuthStore } from '../store/auth'
 import ModuleMap from '../components/ModuleMap'
 import Modal from '../components/Modal'
+import ExcelImport from '../components/ExcelImport'
 import { api } from '../lib/api'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -238,8 +239,10 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
   const [editItem, setEditItem] = useState<Cemetery | null>(null)
   const [form, setForm] = useState<CemForm>(CEMFORM0)
 
+  const [showImport, setShowImport] = useState(false)
   const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const inp: CSSProperties = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
   const lbl: CSSProperties = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
 
@@ -372,6 +375,11 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
           <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/qabristonlar/export', 'qabristonlar.xlsx')}>
             <Download size={10} /> Export
           </button>
+          {isAdmin && (
+            <button style={impBtn} onClick={() => setShowImport(true)}>
+              <Upload size={10} /> Import
+            </button>
+          )}
           {isAdmin && (
             <button style={addBtn} onClick={() => { setForm(CEMFORM0); setModal('create') }}>
               <Plus size={10} /> Qo'shish
@@ -558,6 +566,18 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
           </div>
         </Modal>
       )}
+
+      {/* Import Modal */}
+      {showImport && (
+        <Modal title="Excel Import — Qabristonlar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="qabriston"
+            moduleLabel="Qabristonlar"
+            fieldLabels={{ nomi: 'Nomi', tuman: 'Tuman', gps: 'GPS', maydoni: 'Maydon (ga)', qabrlar: 'Qabrlar', mas_ism: "Mas'ul ismi", mas_tel: 'Telefon', izoh: 'Izoh' }}
+            onSuccess={() => { invalidateCem(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -578,8 +598,10 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
   const [editItem, setEditItem] = useState<ObodonProject | null>(null)
   const [form, setForm] = useState<ProjForm>(PROJFORM0)
 
+  const [showImport, setShowImport] = useState(false)
   const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const inp: CSSProperties = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
   const lbl: CSSProperties = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
 
@@ -759,6 +781,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
             <TreePine size={13} className="text-blue-600" /> Loyihalar portfeli
             <div className="ml-auto flex items-center gap-1.5">
               <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/loyihalar/export', 'loyihalar.xlsx')}><Download size={10} /> Export</button>
+              {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
               {isAdmin && <button style={addBtn} onClick={() => { setForm(PROJFORM0); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
             </div>
           </div>
@@ -982,6 +1005,18 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
           </div>
         </Modal>
       )}
+
+      {/* Import Modal */}
+      {showImport && (
+        <Modal title="Excel Import — Loyihalar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="loyiha"
+            moduleLabel="Loyihalar"
+            fieldLabels={{ nomi: 'Loyiha nomi', tur: 'Turi', holati: 'Holati', bajarildi: 'Bajarildi (%)', byudjet: 'Byudjet', sarflangan: 'Sarflangan', joylashuv: 'Joylashuv', gps: 'GPS', muddat: 'Muddat', masul: "Mas'ul" }}
+            onSuccess={() => { invalidateProj(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -1001,9 +1036,11 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
   const [modal, setModal]     = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<ProtectedTree | null>(null)
   const [form, setForm]         = useState<TreeForm>(TREEFORM0)
+  const [showImport, setShowImport] = useState(false)
 
   const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const inp: CSSProperties    = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
   const lbl: CSSProperties    = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
 
@@ -1158,6 +1195,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
             <span className={sub}>{filtered.length} ta</span>
             <div className="ml-auto flex items-center gap-1.5">
               <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/daraxtlar/export', 'daraxtlar.xlsx')}><Download size={10} /> Export</button>
+              {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
               {isAdmin && <button style={addBtn} onClick={() => { setForm(TREEFORM0); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
             </div>
           </div>
@@ -1370,6 +1408,17 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
           </div>
         </Modal>
       )}
+
+      {showImport && (
+        <Modal title="Excel Import — Daraxtlar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="daraxt"
+            moduleLabel="Himoya ostidagi daraxtlar"
+            fieldLabels={{ tur: 'Daraxt turi', joylashuv: 'Joylashuv', yoshi: 'Yoshi', balandlik: 'Balandlik (m)', qalinlik: 'Qalinlik (sm)', holati: 'Holati', gps: 'GPS', eko_raqam: 'Eko raqam', sabab: 'Himoya sababi' }}
+            onSuccess={() => { invalidateTree(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -1395,9 +1444,11 @@ function TransportTab({ dark, card, txt, sub, divider }: {
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<Vehicle | null>(null)
   const [form, setForm]         = useState<VehForm>(VEHFORM0)
+  const [showImport, setShowImport] = useState(false)
 
   const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
   const inp: CSSProperties    = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
   const lbl: CSSProperties    = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
 
@@ -1419,6 +1470,7 @@ function TransportTab({ dark, card, txt, sub, divider }: {
         <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
           <span className="text-xs font-bold" style={{ color }}>{items.length} ta</span>
           <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/transport/export', 'transport.xlsx')}><Download size={10} /> Export</button>
+          {isAdmin && <button style={impBtn} onClick={() => setShowImport(true)}><Upload size={10} /> Import</button>}
           {isAdmin && <button style={addBtn} onClick={() => { setForm({ ...VEHFORM0, category }); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
         </div>
       </div>
@@ -1550,6 +1602,17 @@ function TransportTab({ dark, card, txt, sub, divider }: {
               {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
             </button>
           </div>
+        </Modal>
+      )}
+
+      {showImport && (
+        <Modal title="Excel Import — Transport" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="transport"
+            moduleLabel="Transport vositalari"
+            fieldLabels={{ toifa: 'Toifasi', nomi: 'Nomi', modeli: 'Modeli', yili: 'Ishlab chiqarilgan yil', raqami: 'Davlat raqami', holati: 'Holati', izoh: 'Izoh' }}
+            onSuccess={() => { invalidateVeh(); setShowImport(false) }}
+          />
         </Modal>
       )}
     </>

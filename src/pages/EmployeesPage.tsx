@@ -8,6 +8,8 @@ import { api } from '../lib/api'
 
 interface Employee {
   id: number
+  orgId: number
+  orgName: string
   fullName: string
   position: string
   department: string
@@ -15,6 +17,7 @@ interface Employee {
   address?: string
   phoneNumber?: string
 }
+interface OrgLookup { id: number; name: string }
 interface EmployeePage {
   total: number
   page: number
@@ -31,8 +34,8 @@ const DEPT_LABELS: Record<string, string> = {
   Obodon:    'Obodonlashtirish bo\'limi',
 }
 
-type EmpForm = { fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
-const EMPFORM0: EmpForm = { fullName: '', position: '', department: 'Qabriston', birthDate: '', address: '', phoneNumber: '' }
+type EmpForm = { orgId: number; fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
+const EMPFORM0: EmpForm = { orgId: 0, fullName: '', position: '', department: '', birthDate: '', address: '', phoneNumber: '' }
 
 function downloadXlsx(path: string, filename: string) {
   api.get(path, { responseType: 'blob' }).then(res => {
@@ -55,16 +58,24 @@ export default function EmployeesPage() {
 
   const [search, setSearch]   = useState('')
   const [dept, setDept]       = useState('')
+  const [orgFilter, setOrgFilter] = useState(0)
   const [page, setPage]       = useState(1)
   const PAGE_SIZE = 20
 
-  const { isAdminUp } = useAuthStore()
-  const isAdmin = isAdminUp()
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
   const qc = useQueryClient()
   type ModalT = 'create' | 'edit' | 'delete' | null
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<Employee | null>(null)
   const [form, setForm]         = useState<EmpForm>(EMPFORM0)
+
+  const { data: orgs = [] } = useQuery<OrgLookup[]>({
+    queryKey: ['org-lookup'],
+    queryFn: () => api.get('/organizations/lookup').then(r => r.data),
+    enabled: isGlobalAdmin(),
+  })
 
   const { data: stats } = useQuery<Stats>({
     queryKey: ['employees-stats'],
@@ -72,9 +83,9 @@ export default function EmployeesPage() {
   })
 
   const { data, isLoading } = useQuery<EmployeePage>({
-    queryKey: ['employees', page, search, dept],
+    queryKey: ['employees', page, search, dept, orgFilter],
     queryFn: () => api.get('/employees', {
-      params: { page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined }
+      params: { page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined, orgId: orgFilter || undefined }
     }).then(r => r.data),
     placeholderData: prev => prev,
   })
@@ -101,10 +112,11 @@ export default function EmployeesPage() {
   const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/employees/${id}`), onSuccess: () => { invalidateEmps(); setModal(null) } })
   const openEdit = (emp: Employee) => {
     setEditItem(emp)
-    setForm({ fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: emp.birthDate ? emp.birthDate.split('T')[0] : '', address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
+    setForm({ orgId: emp.orgId, fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: emp.birthDate ? emp.birthDate.split('T')[0] : '', address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
     setModal('edit')
   }
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
+  const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
 
   const DEPT_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
     Qabriston: { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
@@ -118,7 +130,9 @@ export default function EmployeesPage() {
         <Users size={28} color='#3b82f6' />
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Xodimlar ro'yxati</h1>
-          <p style={{ fontSize: 13, color: muted, margin: 0 }}>Obodonlashtirish boshqarmasi xodimlari</p>
+          <p style={{ fontSize: 13, color: muted, margin: 0 }}>
+            {isGlobalAdmin() ? 'Barcha tashkilotlar xodimlari' : 'Tashkilotingiz xodimlari'}
+          </p>
         </div>
       </div>
 
@@ -181,8 +195,18 @@ export default function EmployeesPage() {
           <option value='Qabriston'>Qabriston bo'limi</option>
           <option value='Obodon'>Obodonlashtirish bo'limi</option>
         </select>
+        {isGlobalAdmin() && (
+          <select
+            value={orgFilter}
+            onChange={e => { setOrgFilter(Number(e.target.value)); setPage(1) }}
+            style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
+          >
+            <option value={0}>Barcha tashkilotlar</option>
+            {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+          </select>
+        )}
         <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx')}><Download size={12} /> Export</button>
-        {isAdmin && <button style={addBtn} onClick={() => { setForm(EMPFORM0); setModal('create') }}><Plus size={12} /> Qo'shish</button>}
+        {canManage && <button style={addBtn} onClick={openCreate}><Plus size={12} /> Qo'shish</button>}
       </div>
 
       {/* Table */}
@@ -196,13 +220,13 @@ export default function EmployeesPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
                 <tr style={{ background: dark ? '#1e293b' : '#f1f5f9', borderBottom: `1px solid ${border}` }}>
-                  {['#', 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
+                  {['#', ...(isGlobalAdmin() ? ['Tashkilot'] : []), 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
                     <th key={i} style={{
                       padding: '10px 14px', textAlign: 'left', fontWeight: 600,
                       fontSize: 12, color: muted, whiteSpace: 'nowrap'
                     }}>{h}</th>
                   ))}
-                  {isAdmin && <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600, fontSize: 12, color: muted, whiteSpace: 'nowrap' }}></th>}
+                  {canManage && <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600, fontSize: 12, color: muted, whiteSpace: 'nowrap' }}></th>}
                 </tr>
               </thead>
               <tbody>
@@ -220,6 +244,9 @@ export default function EmployeesPage() {
                       <td style={{ padding: '10px 14px', color: muted }}>
                         {(page - 1) * PAGE_SIZE + idx + 1}
                       </td>
+                      {isGlobalAdmin() && (
+                        <td style={{ padding: '10px 14px', color: muted, whiteSpace: 'nowrap' }}>{emp.orgName}</td>
+                      )}
                       <td style={{ padding: '10px 14px', fontWeight: 500 }}>{emp.fullName}</td>
                       <td style={{ padding: '10px 14px', color: muted }}>{emp.position}</td>
                       <td style={{ padding: '10px 14px' }}>
@@ -241,7 +268,7 @@ export default function EmployeesPage() {
                       <td style={{ padding: '10px 14px', color: muted, maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {emp.address ?? '—'}
                       </td>
-                      {isAdmin && (
+                      {canManage && (
                         <td style={{ padding: '10px 14px' }}>
                           <div style={{ display: 'flex', gap: 4 }}>
                             <button onClick={() => openEdit(emp)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
@@ -300,6 +327,14 @@ export default function EmployeesPage() {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? 'Yangi xodim' : 'Tahrirlash'} onClose={() => setModal(null)}>
           <div style={{ display: 'grid', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div><label style={lbl}>Tashkilot *</label>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
             <div><label style={lbl}>F.I.Sh. *</label>
               <input value={form.fullName} onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} style={inp} />
             </div>
@@ -307,11 +342,8 @@ export default function EmployeesPage() {
               <div><label style={lbl}>Lavozim *</label>
                 <input value={form.position} onChange={e => setForm(p => ({ ...p, position: e.target.value }))} style={inp} />
               </div>
-              <div><label style={lbl}>Bo'lim *</label>
-                <select value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp}>
-                  <option value="Qabriston">Qabriston bo'limi</option>
-                  <option value="Obodon">Obodonlashtirish bo'limi</option>
-                </select>
+              <div><label style={lbl}>Bo'lim</label>
+                <input value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp} placeholder="masalan: Buxgalteriya" />
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -327,7 +359,7 @@ export default function EmployeesPage() {
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
-              <button disabled={createMut.isPending || editMut.isPending} onClick={() => {
+              <button disabled={createMut.isPending || editMut.isPending || !form.orgId || !form.fullName || !form.position} onClick={() => {
                 const d = { ...form, birthDate: form.birthDate || null }
                 if (modal === 'create') createMut.mutate(form)
                 else if (editItem) editMut.mutate({ ...editItem, ...d } as Employee)
