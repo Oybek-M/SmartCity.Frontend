@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import {
   Navigation, MapPin, Users, Building2, Leaf, Phone,
   Mail, Clock, CheckCircle2, AlertTriangle, FileText,
@@ -6,6 +7,7 @@ import {
   Map, List,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
+import { api } from '../lib/api'
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const HUDUD_INFO = {
@@ -52,37 +54,106 @@ const LOYIHALAR = [
   { nom: 'Suv tozalash stantsiyasi', holat: 'faol', foiz: 62, rangBase: '#0d9488' },
 ]
 
-// ── Andijon viloyati 14 tumani ────────────────────────────────────────────────
-const TUMANLAR = [
-  { id:  1, nom: 'Andijon shahar',  coords: [40.7821, 72.3442] as [number,number], mfy: 89,  aholi: '420 000', color: '#1e40af' },
-  { id:  2, nom: 'Asaka',           coords: [40.6430, 72.2330] as [number,number], mfy: 46,  aholi: '165 000', color: '#0891b2' },
-  { id:  3, nom: 'Baliqchi',        coords: [40.8900, 72.4500] as [number,number], mfy: 34,  aholi: '120 000', color: '#0d9488' },
-  { id:  4, nom: "Bo'ston",         coords: [40.5200, 72.0800] as [number,number], mfy: 42,  aholi: '150 000', color: '#16a34a' },
-  { id:  5, nom: 'Buloqboshi',      coords: [40.7200, 72.5600] as [number,number], mfy: 38,  aholi: '130 000', color: '#65a30d' },
-  { id:  6, nom: 'Izboskan',        coords: [40.8100, 72.3100] as [number,number], mfy: 31,  aholi: '115 000', color: '#ca8a04' },
-  { id:  7, nom: 'Jalaquduq',       coords: [40.9500, 72.5000] as [number,number], mfy: 44,  aholi: '160 000', color: '#d97706' },
-  { id:  8, nom: "Xo'jaobod",       coords: [40.6800, 72.6200] as [number,number], mfy: 29,  aholi: '105 000', color: '#ea580c' },
-  { id:  9, nom: 'Marhamat',        coords: [40.4700, 72.3000] as [number,number], mfy: 52,  aholi: '185 000', color: '#dc2626' },
-  { id: 10, nom: "Oltinko'l",       coords: [40.8500, 72.1500] as [number,number], mfy: 37,  aholi: '130 000', color: '#9333ea' },
-  { id: 11, nom: 'Paxtaobod',       coords: [40.6000, 72.5400] as [number,number], mfy: 33,  aholi: '118 000', color: '#7c3aed' },
-  { id: 12, nom: 'Shahrixon',       coords: [40.7100, 72.0500] as [number,number], mfy: 55,  aholi: '195 000', color: '#db2777' },
-  { id: 13, nom: 'Ulugnor',         coords: [40.5800, 72.4200] as [number,number], mfy: 41,  aholi: '145 000', color: '#0369a1' },
-  { id: 14, nom: "Qo'rg'ontepa",   coords: [40.7500, 72.7800] as [number,number], mfy: 71,  aholi: '250 000', color: '#1e3a5f' },
-]
+// ── Andijon viloyati 16 tumani/shahri (Mfy.District bilan bir xil kanonik ro'yxat) ─
+const DISTRICT_COLORS: Record<string, string> = {
+  'Andijon shahar':      '#1e40af',
+  'Asaka tumani':        '#0891b2',
+  'Baliqchi tumani':     '#0d9488',
+  'Boz tumani':          '#16a34a',
+  'Buloqboshi tumani':   '#65a30d',
+  'Izboskan tumani':     '#ca8a04',
+  "Jalaqudug' tumani":   '#d97706',
+  'Marhamat tumani':     '#dc2626',
+  "Oltinko'l tumani":    '#9333ea',
+  'Paxtaobod tumani':    '#7c3aed',
+  "Qo'rg'ontepa tumani": '#1e3a5f',
+  "Qo'shtepa tumani":    '#0369a1',
+  'Shahrixon tumani':    '#db2777',
+  "Ulug'nor tumani":     '#0e7490',
+  "Xo'jaobod tumani":    '#ea580c',
+  'Xonobod tumani':      '#be123c',
+}
+const DISTRICT_ORDER = Object.keys(DISTRICT_COLORS)
+
+// GeoJSON'da chegara topilmagan tumanlar uchun taxminiy markaz nuqtasi (OSM ma'lumoti
+// hali rasmiy 2022-yildagi tuman bo'linishini aks ettirmagan — frontend/public/geo/andijon-tumanlar.geojson
+// izohiga qarang)
+const FALLBACK_POINTS: Record<string, [number, number]> = {
+  "Qo'shtepa tumani": [40.6464, 72.6486],
+}
+
+interface MfyItem { id: number; name: string; district: string }
+interface DistrictInfo { name: string; color: string; mfyCount: number }
+interface GeoFeature { type: 'Feature'; properties: { district: string | null }; geometry: any }
+interface GeoCollection { type: 'FeatureCollection'; features: GeoFeature[] }
 
 // ── Leaflet Map Component ─────────────────────────────────────────────────────
-function TumanlarXarita({ selectedId, onSelect }: {
-  selectedId: number | null
-  onSelect: (id: number) => void
+function TumanlarXarita({ districts, geo, selectedDistrict, onSelect }: {
+  districts: DistrictInfo[]
+  geo: GeoCollection | null
+  selectedDistrict: string | null
+  onSelect: (name: string) => void
 }) {
-  const ref    = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<any>(null)
-  const markersRef = useRef<Record<number, any>>({})
+  const ref      = useRef<HTMLDivElement>(null)
+  const mapRef   = useRef<any>(null)
+  const layerRef = useRef<any>(null)
+  const stateRef = useRef({ districts, geo, selectedDistrict, onSelect })
+  stateRef.current = { districts, geo, selectedDistrict, onSelect }
+
+  function render() {
+    const L = (window as any).L
+    const map = mapRef.current
+    if (!L || !map) return
+    const { districts: ds, geo: g, selectedDistrict: sel, onSelect: select } = stateRef.current
+
+    if (layerRef.current) { map.removeLayer(layerRef.current); layerRef.current = null }
+    const group = L.layerGroup()
+    const toShow = sel ? ds.filter(d => d.name === sel) : ds
+
+    toShow.forEach(info => {
+      const feat = g?.features.find(f => f.properties.district === info.name)
+      if (feat) {
+        const layer = L.geoJSON(feat as any, {
+          style: () => ({
+            color: info.color,
+            weight: sel ? 3 : 1.5,
+            fillColor: info.color,
+            fillOpacity: sel ? 0.28 : 0.15,
+          }),
+        })
+        layer.bindTooltip(info.name, { sticky: true, className: 'leaflet-tuman-label' })
+        layer.on('click', () => select(info.name))
+        layer.addTo(group)
+      } else if (FALLBACK_POINTS[info.name]) {
+        const circle = L.circleMarker(FALLBACK_POINTS[info.name], {
+          radius: sel ? 18 : 14, fillColor: info.color, color: '#fff', weight: 2.5, fillOpacity: 0.9,
+        })
+        circle.bindTooltip(info.name, { permanent: true, direction: 'top', offset: [0, -16], className: 'leaflet-tuman-label' })
+        circle.on('click', () => select(info.name))
+        circle.addTo(group)
+      }
+    })
+
+    group.addTo(map)
+    layerRef.current = group
+
+    if (sel) {
+      const feat = g?.features.find(f => f.properties.district === sel)
+      if (feat) {
+        const tmp = L.geoJSON(feat as any)
+        map.fitBounds(tmp.getBounds(), { padding: [24, 24] })
+      } else if (FALLBACK_POINTS[sel]) {
+        map.setView(FALLBACK_POINTS[sel], 12, { animate: true })
+      }
+    } else if (g && g.features.length) {
+      const all = L.geoJSON(g as any)
+      map.fitBounds(all.getBounds(), { padding: [10, 10] })
+    }
+  }
 
   useEffect(() => {
     if (!ref.current) return
 
-    // Leaflet CSS
     if (!document.getElementById('leaflet-css')) {
       const link = document.createElement('link')
       link.id = 'leaflet-css'
@@ -97,7 +168,7 @@ function TumanlarXarita({ selectedId, onSelect }: {
 
       const map = L.map(ref.current, {
         center: [40.72, 72.35],
-        zoom: 10,
+        zoom: 9,
         scrollWheelZoom: false,
       })
 
@@ -106,33 +177,8 @@ function TumanlarXarita({ selectedId, onSelect }: {
         maxZoom: 17,
       }).addTo(map)
 
-      TUMANLAR.forEach(t => {
-        const circle = L.circleMarker(t.coords, {
-          radius: 14,
-          fillColor: t.color,
-          color: '#fff',
-          weight: 2.5,
-          fillOpacity: 0.9,
-        })
-
-        const tooltip = L.tooltip({ permanent: true, direction: 'top', offset: [0, -16],
-          className: 'leaflet-tuman-label' })
-          .setContent(`<b style="font-size:11px;color:${t.color}">${t.nom}</b>`)
-
-        circle.bindTooltip(tooltip)
-        circle.bindPopup(
-          `<div style="min-width:160px">
-            <b style="color:${t.color};font-size:13px">${t.nom}</b><br/>
-            <span style="font-size:11px;color:#64748b">MFY: <b>${t.mfy} ta</b></span><br/>
-            <span style="font-size:11px;color:#64748b">Aholi: <b>${t.aholi}</b></span>
-          </div>`
-        )
-        circle.on('click', () => onSelect(t.id))
-        circle.addTo(map)
-        markersRef.current[t.id] = circle
-      })
-
       mapRef.current = map
+      render()
     }
 
     if (!(window as any).L) {
@@ -150,21 +196,13 @@ function TumanlarXarita({ selectedId, onSelect }: {
     }
 
     return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; markersRef.current = {} }
+      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null }
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  // Tanlangan tumanni highlight qilish
-  useEffect(() => {
-    if (!mapRef.current) return
-    TUMANLAR.forEach(t => {
-      const m = markersRef.current[t.id]
-      if (!m) return
-      const isSelected = t.id === selectedId
-      m.setStyle({ radius: isSelected ? 18 : 14, weight: isSelected ? 4 : 2.5, fillOpacity: isSelected ? 1 : 0.9 })
-      if (isSelected) mapRef.current.setView(t.coords, 12, { animate: true })
-    })
-  }, [selectedId])
+  // Ma'lumot yoki tanlov o'zgarganda qayta chizish
+  useEffect(() => { render() }, [districts, geo, selectedDistrict])
 
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />
 }
@@ -188,10 +226,34 @@ export default function MyDistrictPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
-  const [selectedTumanId, setSelectedTumanId] = useState<number | null>(null)
+  const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null)
+  const [selectedMfyId, setSelectedMfyId] = useState<number | null>(null)
   const [mapView, setMapView] = useState<'map' | 'list'>('map')
 
-  const selectedTuman = TUMANLAR.find(t => t.id === selectedTumanId) ?? null
+  const { data: mfylar = [] } = useQuery<MfyItem[]>({
+    queryKey: ['mfylar'],
+    queryFn: () => api.get('/murojaatlar/mfylar').then(r => r.data),
+  })
+
+  const { data: geo = null } = useQuery<GeoCollection>({
+    queryKey: ['geo-andijon-tumanlar'],
+    queryFn: () => fetch('/geo/andijon-tumanlar.geojson').then(r => r.json()),
+    staleTime: Infinity,
+  })
+
+  const districts: DistrictInfo[] = DISTRICT_ORDER.map(name => ({
+    name,
+    color: DISTRICT_COLORS[name],
+    mfyCount: mfylar.filter(m => m.district === name).length,
+  }))
+
+  const selectedTuman = districts.find(d => d.name === selectedDistrict) ?? null
+  const selectedMfylar = selectedDistrict ? mfylar.filter(m => m.district === selectedDistrict) : []
+
+  const selectDistrict = (name: string | null) => {
+    setSelectedDistrict(name)
+    setSelectedMfyId(null)
+  }
 
   const textSecondary = dark ? '#94a3b8' : '#64748b'
   const cardBg = dark ? 'rgba(30,41,59,0.88)' : 'rgba(255,255,255,0.88)'
@@ -283,12 +345,12 @@ export default function MyDistrictPage() {
           <div className="flex items-center gap-2">
             <Map size={16} style={{ color: '#1e40af' }} />
             <span className="font-semibold text-sm" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>
-              Andijon viloyati — {TUMANLAR.length} tuman, {TUMANLAR.reduce((s, t) => s + t.mfy, 0)} ta MFY
+              Andijon viloyati — {districts.length} tuman, {mfylar.length} ta MFY
             </span>
             {selectedTuman && (
               <span className="text-xs px-2 py-0.5 rounded-full font-medium"
                 style={{ background: selectedTuman.color + '18', color: selectedTuman.color }}>
-                {selectedTuman.nom}
+                {selectedTuman.name}
               </span>
             )}
           </div>
@@ -304,7 +366,7 @@ export default function MyDistrictPage() {
               <List size={15} />
             </button>
             {selectedTuman && (
-              <button onClick={() => setSelectedTumanId(null)}
+              <button onClick={() => selectDistrict(null)}
                 className="text-xs px-2 py-1 rounded-lg ml-2"
                 style={{ background: dark ? 'rgba(255,255,255,0.06)' : '#f1f5f9', color: textSecondary }}>
                 ✕ Bekor
@@ -316,37 +378,39 @@ export default function MyDistrictPage() {
         {mapView === 'map' ? (
           /* ── Xarita ko'rinishi ── */
           <div className="flex" style={{ height: 420 }}>
-            {/* Leaflet map */}
+            {/* Leaflet map — tuman tanlanganda faqat o'sha tuman bordered ko'rinadi */}
             <div className="flex-1">
               <TumanlarXarita
-                selectedId={selectedTumanId}
-                onSelect={setSelectedTumanId}
+                districts={districts}
+                geo={geo}
+                selectedDistrict={selectedDistrict}
+                onSelect={name => selectDistrict(name === selectedDistrict ? null : name)}
               />
             </div>
             {/* Tuman ro'yxati — o'ngda */}
             <div className="w-52 flex-shrink-0 overflow-y-auto border-l"
               style={{ borderColor: dark ? 'rgba(100,140,200,0.1)' : 'rgba(0,0,0,0.06)' }}>
-              {TUMANLAR.map(t => (
-                <button key={t.id}
-                  onClick={() => setSelectedTumanId(t.id === selectedTumanId ? null : t.id)}
+              {districts.map(d => (
+                <button key={d.name}
+                  onClick={() => selectDistrict(d.name === selectedDistrict ? null : d.name)}
                   className="w-full text-left flex items-center gap-2.5 px-3 py-2.5 border-b transition-colors hover:opacity-80"
                   style={{
                     borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.05)',
-                    background: t.id === selectedTumanId
-                      ? (dark ? t.color + '22' : t.color + '12')
+                    background: d.name === selectedDistrict
+                      ? (dark ? d.color + '22' : d.color + '12')
                       : 'transparent'
                   }}>
-                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: t.color }} />
+                  <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: d.color }} />
                   <div className="flex-1 min-w-0">
                     <div className="text-xs font-semibold truncate"
-                      style={{ color: t.id === selectedTumanId ? t.color : (dark ? '#cbd5e1' : '#1e293b') }}>
-                      {t.nom}
+                      style={{ color: d.name === selectedDistrict ? d.color : (dark ? '#cbd5e1' : '#1e293b') }}>
+                      {d.name}
                     </div>
                     <div className="text-xs" style={{ color: textSecondary }}>
-                      {t.mfy} MFY • {t.aholi}
+                      {d.mfyCount} MFY
                     </div>
                   </div>
-                  <MapPin size={11} style={{ color: t.id === selectedTumanId ? t.color : textSecondary, flexShrink: 0 }} />
+                  <MapPin size={11} style={{ color: d.name === selectedDistrict ? d.color : textSecondary, flexShrink: 0 }} />
                 </button>
               ))}
             </div>
@@ -354,27 +418,57 @@ export default function MyDistrictPage() {
         ) : (
           /* ── Ro'yxat ko'rinishi ── */
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 p-4">
-            {TUMANLAR.map(t => (
-              <button key={t.id}
-                onClick={() => { setSelectedTumanId(t.id); setMapView('map') }}
+            {districts.map(d => (
+              <button key={d.name}
+                onClick={() => { selectDistrict(d.name); setMapView('map') }}
                 className="rounded-xl p-3 text-left border transition-all hover:scale-[1.02]"
                 style={{
-                  background: dark ? t.color + '12' : t.color + '08',
-                  borderColor: dark ? t.color + '30' : t.color + '25',
+                  background: dark ? d.color + '12' : d.color + '08',
+                  borderColor: dark ? d.color + '30' : d.color + '25',
                 }}>
                 <div className="w-8 h-8 rounded-lg mb-2 flex items-center justify-center"
-                  style={{ background: t.color + '20' }}>
-                  <MapPin size={15} style={{ color: t.color }} />
+                  style={{ background: d.color + '20' }}>
+                  <MapPin size={15} style={{ color: d.color }} />
                 </div>
                 <div className="text-xs font-bold mb-1 truncate" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>
-                  {t.nom}
+                  {d.name}
                 </div>
                 <div className="text-xs" style={{ color: textSecondary }}>
-                  <span className="font-semibold" style={{ color: t.color }}>{t.mfy}</span> ta MFY
+                  <span className="font-semibold" style={{ color: d.color }}>{d.mfyCount}</span> ta MFY
                 </div>
-                <div className="text-xs mt-0.5" style={{ color: textSecondary }}>{t.aholi}</div>
               </button>
             ))}
+          </div>
+        )}
+
+        {/* ── Tanlangan tumanga mos MFY ro'yxati ── */}
+        {selectedTuman && (
+          <div className="border-t px-4 py-3" style={{ borderColor: dark ? 'rgba(100,140,200,0.12)' : 'rgba(0,0,0,0.06)' }}>
+            <div className="flex items-center gap-2 mb-2.5">
+              <Users size={14} style={{ color: selectedTuman.color }} />
+              <span className="text-xs font-semibold" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>
+                {selectedTuman.name} — MFY ro'yxati ({selectedMfylar.length} ta)
+              </span>
+            </div>
+            {selectedMfylar.length === 0 ? (
+              <p className="text-xs" style={{ color: textSecondary }}>Bu tuman uchun MFY topilmadi</p>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
+                {selectedMfylar.map(m => (
+                  <button key={m.id}
+                    onClick={() => setSelectedMfyId(m.id === selectedMfyId ? null : m.id)}
+                    className="text-left px-2.5 py-1.5 rounded-lg text-xs transition-colors truncate"
+                    style={{
+                      background: m.id === selectedMfyId ? selectedTuman.color + '20' : (dark ? 'rgba(255,255,255,0.04)' : '#f8fafc'),
+                      color: m.id === selectedMfyId ? selectedTuman.color : (dark ? '#cbd5e1' : '#334155'),
+                      fontWeight: m.id === selectedMfyId ? 700 : 500,
+                      border: `1px solid ${m.id === selectedMfyId ? selectedTuman.color + '50' : 'transparent'}`,
+                    }}>
+                    {m.name}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
