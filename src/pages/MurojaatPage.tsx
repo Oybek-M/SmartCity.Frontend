@@ -12,7 +12,7 @@ import {
   MessageSquare, Clock, CheckCircle2, XCircle, Eye,
   Search, Filter, Plus, Send, ChevronRight,
   Phone, User, Tag, Calendar, BarChart3,
-  AlertCircle, RefreshCw,
+  AlertCircle, RefreshCw, FileDown, Building2, MapPin,
 } from 'lucide-react'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -27,7 +27,15 @@ interface Murojaat {
   javobVaqti: string | null
   kirimVaqti: string
   botChatId: number | null
+  mfyId: number | null
+  mfyNomi: string | null
+  tashkilotId: number | null
+  tashkilotNomi: string | null
+  deadline: string | null
 }
+
+interface MfyItem { id: number; name: string; district: string }
+interface OrgLookup { id: number; name: string }
 
 interface MurojaatStats {
   total: number
@@ -146,48 +154,116 @@ function MurojaatRow({ m, onSelect }: { m: Murojaat; onSelect: (m: Murojaat) => 
 function CreateModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient()
   const [form, setForm] = useState({
-    ismFamiliya: '', telefon: '', matn: '', kategoriya: "Boshqa"
+    ismFamiliya: '', telefon: '', matn: '', kategoriya: "Boshqa",
+    mfyId: null as number | null, mfyNomi: '',
+    tashkilotId: null as number | null, tashkilotNomi: '',
+    deadline: '',
+  })
+
+  const { data: mfylar } = useQuery<MfyItem[]>({
+    queryKey: ['mfylar'],
+    queryFn: () => api.get('/murojaatlar/mfylar').then(r => r.data),
+  })
+
+  const { data: tashkilotlar } = useQuery<OrgLookup[]>({
+    queryKey: ['org-lookup'],
+    queryFn: () => api.get('/organizations/lookup').then(r => r.data),
   })
 
   const create = useMutation({
-    mutationFn: (data: typeof form) => api.post('/murojaatlar', data).then(r => r.data),
+    mutationFn: (data: typeof form) => api.post('/murojaatlar', {
+      ...data,
+      deadline: data.deadline ? new Date(data.deadline).toISOString() : null,
+    }).then(r => r.data),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['murojaatlar'] }); onClose() }
   })
 
-  const set = (k: keyof typeof form, v: string) => setForm(f => ({ ...f, [k]: v }))
+  const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
+    setForm(f => ({ ...f, [k]: v }))
+
+  const handleMfyChange = (id: string) => {
+    const mfy = mfylar?.find(m => m.id === +id)
+    setForm(f => ({ ...f, mfyId: mfy?.id ?? null, mfyNomi: mfy?.name ?? '' }))
+  }
+
+  const handleOrgChange = (id: string) => {
+    const org = tashkilotlar?.find(o => o.id === +id)
+    setForm(f => ({ ...f, tashkilotId: org?.id ?? null, tashkilotNomi: org?.name ?? '' }))
+  }
+
+  const inputCls = "w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
+  const borderStyle = { borderColor: 'rgba(0,0,0,0.12)' }
 
   return (
     <Modal title="Yangi murojaat qo'shish" onClose={onClose}>
       <div className="flex flex-col gap-4">
-        <div>
-          <label className="text-xs font-semibold text-slate-600 mb-1 block">Ism Familiya *</label>
-          <input value={form.ismFamiliya} onChange={e => set('ismFamiliya', e.target.value)}
-            placeholder="Masalan: Aliyev Bobur"
-            className="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-            style={{ borderColor: 'rgba(0,0,0,0.12)' }} />
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 block">Ism Familiya *</label>
+            <input value={form.ismFamiliya} onChange={e => set('ismFamiliya', e.target.value)}
+              placeholder="Aliyev Bobur"
+              className={inputCls} style={borderStyle} />
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 block">Telefon</label>
+            <input value={form.telefon} onChange={e => set('telefon', e.target.value)}
+              placeholder="+998 90 123 45 67"
+              className={inputCls} style={borderStyle} />
+          </div>
         </div>
-        <div>
-          <label className="text-xs font-semibold text-slate-600 mb-1 block">Telefon</label>
-          <input value={form.telefon} onChange={e => set('telefon', e.target.value)}
-            placeholder="+998 90 123 45 67"
-            className="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
-            style={{ borderColor: 'rgba(0,0,0,0.12)' }} />
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
+              <MapPin size={11} /> MFY
+            </label>
+            <select value={form.mfyId ?? ''} onChange={e => handleMfyChange(e.target.value)}
+              className={inputCls} style={borderStyle}>
+              <option value="">— Tanlang —</option>
+              {mfylar?.map(m => (
+                <option key={m.id} value={m.id}>{m.name} ({m.district})</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
+              <Building2 size={11} /> Tashkilot
+            </label>
+            <select value={form.tashkilotId ?? ''} onChange={e => handleOrgChange(e.target.value)}
+              className={inputCls} style={borderStyle}>
+              <option value="">— Tanlang —</option>
+              {tashkilotlar?.map(o => (
+                <option key={o.id} value={o.id}>{o.name}</option>
+              ))}
+            </select>
+          </div>
         </div>
-        <div>
-          <label className="text-xs font-semibold text-slate-600 mb-1 block">Kategoriya</label>
-          <select value={form.kategoriya} onChange={e => set('kategoriya', e.target.value)}
-            className="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none"
-            style={{ borderColor: 'rgba(0,0,0,0.12)' }}>
-            {KATEGORIYALAR.map(k => <option key={k}>{k}</option>)}
-          </select>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 block">Kategoriya</label>
+            <select value={form.kategoriya} onChange={e => set('kategoriya', e.target.value)}
+              className={inputCls} style={borderStyle}>
+              {KATEGORIYALAR.map(k => <option key={k}>{k}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
+              <Calendar size={11} /> Deadline
+            </label>
+            <input type="datetime-local" value={form.deadline}
+              onChange={e => set('deadline', e.target.value)}
+              className={inputCls} style={borderStyle} />
+          </div>
         </div>
+
         <div>
           <label className="text-xs font-semibold text-slate-600 mb-1 block">Murojaat matni *</label>
           <textarea value={form.matn} onChange={e => set('matn', e.target.value)}
             placeholder="Murojaat mazmunini yozing..."
             rows={4}
             className="w-full border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400 resize-none"
-            style={{ borderColor: 'rgba(0,0,0,0.12)' }} />
+            style={borderStyle} />
         </div>
         <div className="flex justify-end gap-3 pt-2">
           <button onClick={onClose}
@@ -269,6 +345,21 @@ function DetailModal({ m, onClose }: { m: Murojaat; onClose: () => void }) {
             <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
               <Calendar size={11} /> {formatDate(m.kirimVaqti)}
             </span>
+            {m.mfyNomi && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#0369a1' }}>
+                <MapPin size={11} /> {m.mfyNomi}
+              </span>
+            )}
+            {m.tashkilotNomi && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#7c3aed' }}>
+                <Building2 size={11} /> {m.tashkilotNomi}
+              </span>
+            )}
+            {m.deadline && (
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#dc2626' }}>
+                ⏰ Deadline: {formatDate(m.deadline)}
+              </span>
+            )}
             {hasTelegram && (
               <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#7c3aed' }}>
                 🤖 Telegram orqali yuborilgan
@@ -446,6 +537,29 @@ export default function MurojaatPage() {
   const [search, setSearch]           = useState('')
   const [selected, setSelected]       = useState<Murojaat | null>(null)
   const [creating, setCreating]       = useState(false)
+  const [exporting, setExporting]     = useState(false)
+
+  const handleExcelExport = async () => {
+    setExporting(true)
+    try {
+      const res = await api.get('/murojaatlar/export/excel', {
+        params: {
+          holat:      holatFilter || undefined,
+          kategoriya: katFilter   || undefined,
+          search:     search      || undefined,
+        },
+        responseType: 'blob',
+      })
+      const url = URL.createObjectURL(new Blob([res.data]))
+      const a   = document.createElement('a')
+      a.href     = url
+      a.download = `murojaatlar_${new Date().toISOString().slice(0,10)}.xlsx`
+      a.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const card = dark
     ? 'bg-slate-800/85 border-slate-600/40 text-slate-100'
@@ -500,6 +614,14 @@ export default function MurojaatPage() {
           <button onClick={() => refetch()}
             className="p-2 rounded-xl hover:bg-slate-100 transition-colors">
             <RefreshCw size={16} className="text-slate-500" />
+          </button>
+          <button
+            onClick={handleExcelExport}
+            disabled={exporting}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border hover:bg-slate-50 transition-colors text-slate-600 disabled:opacity-50"
+            style={{ borderColor: 'rgba(0,0,0,0.12)' }}
+            title="Excel eksport">
+            <FileDown size={14} /> {exporting ? 'Yuklanmoqda...' : 'Excel'}
           </button>
           {canEdit && (
             <button onClick={() => setCreating(true)}
