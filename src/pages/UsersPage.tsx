@@ -218,17 +218,23 @@ export default function UsersPage() {
             </div>
             {isGlobalAdmin && (
               <div>
-                <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Tashkilot</label>
+                <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">
+                  Tashkilot{form.role === 'orgresponsible' ? ' *' : ''}
+                </label>
                 <select value={form.orgId} onChange={f('orgId')} className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 focus:outline-none focus:border-blue-400">
-                  <option value={0}>— global —</option>
+                  {form.role !== 'orgresponsible' && <option value={0}>— global —</option>}
+                  {form.role === 'orgresponsible' && form.orgId === 0 && <option value={0}>— tanlang —</option>}
                   {(orgs as Array<{ id: number; name: string }>).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
+                {form.role === 'orgresponsible' && form.orgId === 0 && (
+                  <p className="text-xs text-red-500 mt-1">Mas'ul rolida tashkilot tanlash majburiy</p>
+                )}
               </div>
             )}
             <div className="flex gap-3 pt-2">
               <button onClick={() => setModal(null)} className="flex-1 py-2 text-sm bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors">Bekor</button>
               <button onClick={() => modal === 'create' ? createMut.mutate(form) : editMut.mutate(form)}
-                disabled={!form.name || !form.email || (modal === 'create' && !form.password) || isBusy}
+                disabled={!form.name || !form.email || (modal === 'create' && !form.password) || (form.role === 'orgresponsible' && !form.orgId) || isBusy}
                 className="flex-1 py-2 text-sm text-white disabled:opacity-50 rounded-lg transition-colors hover:opacity-90"
                 style={{ background: 'linear-gradient(135deg, #1e3a5f, #2d6a9f)', boxShadow: '0 2px 8px rgba(30,58,95,0.25)' }}>
                 {isBusy ? 'Saqlanmoqda...' : 'Saqlash'}
