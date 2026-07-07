@@ -14,8 +14,8 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { DashboardStats } from '../types'
 import {
-  Activity, Bell, Settings, Building2, Wifi,
-  LogOut, User, Users, Archive, DoorOpen,
+  Activity, Bell, Settings, Building2,
+  LogOut, User, Users, Archive,
   Sun, Moon, CloudMoon, ChevronRight, ChevronDown,
   LayoutDashboard, Globe, BarChart3, SlidersHorizontal, LayoutGrid,
 } from 'lucide-react'
@@ -49,8 +49,6 @@ const SIDE_GROUPS: SideGroup[] = [
     key: 'infrastructure', label: 'Infratuzilma', Icon: Building2,
     items: [
       { label: 'Tashkilotlar', to: '/organizations', navKey: 'organizations' },
-      { label: 'Binolar',      to: '/buildings',     navKey: 'buildings' },
-      { label: 'Xonalar',      to: '/rooms',          navKey: 'rooms' },
     ],
   },
   {
@@ -63,26 +61,21 @@ const SIDE_GROUPS: SideGroup[] = [
     ],
   },
   {
-    key: 'sensors', label: 'Sensorlar', Icon: Wifi,
-    items: [
-      { label: 'Barcha sensorlar', to: '/sensors',                   navKey: 'sensors' },
-      { label: 'Harorat / Namlik', to: '/sensors?type=DHT22',        navKey: 'sensors' },
-      { label: 'Tuproq namligi',   to: '/sensors?type=SoilMoisture', navKey: 'sensors' },
-      { label: 'Suv harorati',     to: '/sensors?type=WaterTemp',    navKey: 'sensors' },
-      { label: 'Gaz nazorati',     to: '/sensors?type=Gas',          navKey: 'sensors' },
-    ],
-  },
-  {
     key: 'alerts', label: 'Ogohlantirishlar', Icon: Bell,
-    items: [{ label: 'Faol signallar', to: '/alerts', navKey: 'alerts' }],
+    items: [
+      { label: 'Faol signallar',  to: '/alerts',               navKey: 'alerts' },
+      { label: 'Qurilmalar (ESP32)', to: '/alerts?tab=sensors', navKey: 'alerts' },
+    ],
   },
   {
     key: 'services', label: 'Xizmatlar', Icon: LayoutGrid,
     items: [
       { label: '24/7 Murojaat',        to: '/murojaat',      navKey: 'murojaat' },
       { label: "Yo'l harakati",         to: '/yol-harakati',  navKey: 'yol-harakati' },
+      { label: 'Xodimlar',              to: '/employees',     navKey: 'employees' },
       { label: "Sun'iy intellekt",      to: '/ai-assistant',  navKey: 'ai-assistant' },
       { label: 'Mening hududim',        to: '/my-district',   navKey: 'my-district' },
+      { label: 'Farovon hayot',         to: '/farovon-hayot', navKey: 'farovon-hayot' },
     ],
   },
   {
@@ -464,7 +457,13 @@ export default function Layout() {
 
   const handleLogout = () => { setDropOpen(false); logout(); navigate('/login') }
 
-  const visibleGroups = SIDE_GROUPS.filter(g => !g.adminOnly || isAdminUp)
+  const visibleGroups = SIDE_GROUPS.filter(g => {
+    if (g.adminOnly && !isAdminUp) return false
+    // Non-admin userlar faqat o'ziga biriktirilgan modullarni ko'radi
+    if (!isAdminUp && user?.modules && user.modules.length > 0)
+      return user.modules.includes(g.key)
+    return true
+  })
 
   return (
     <div className="sc-root">
@@ -518,10 +517,7 @@ export default function Layout() {
             {[
               { Icon: LayoutDashboard, to: '/dashboard',  label: 'Dashboard',         navKey: 'dashboard' },
               { Icon: LayoutGrid,      to: '/modules',     label: 'Modullar',          navKey: 'modules' },
-              { Icon: Building2,       to: '/buildings',   label: 'Binolar',           navKey: 'buildings' },
-              { Icon: DoorOpen,        to: '/rooms',       label: 'Xonalar',           navKey: 'rooms' },
               { Icon: Globe,           to: '/map',         label: 'Xarita',            navKey: 'map' },
-              { Icon: Activity,        to: '/sensors',     label: 'Sensorlar',         navKey: 'sensors' },
               { Icon: Bell,            to: '/alerts',      label: 'Ogohlantirishlar',  navKey: 'alerts' },
               { Icon: BarChart3,       to: '/reports',     label: 'Hisobotlar',        navKey: 'reports' },
               ...(isAdminUp ? [

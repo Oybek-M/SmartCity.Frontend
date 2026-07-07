@@ -1,14 +1,17 @@
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { type CSSProperties, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   TreePine, Bot, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight,
   DollarSign, Hammer, ShieldCheck, Leaf, Info, Search,
-  MapPin, Flower2, Truck, Loader2,
+  MapPin, Flower2, Truck, Loader2, Plus, Pencil, Trash2, Download, Upload,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
+import { useAuthStore } from '../store/auth'
 import ModuleMap from '../components/ModuleMap'
-import { api } from '../lib/api'
+import Modal from '../components/Modal'
+import ExcelImport from '../components/ExcelImport'
+import { api, downloadXlsx } from '../lib/api'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface ObodonStatistic {
@@ -17,22 +20,28 @@ interface ObodonStatistic {
   vehicleTotal?: number; vehicleWorking?: number
 }
 interface Cemetery {
-  id: number; name: string; district: string; address?: string
+  id: number; orgId: number; orgName?: string; name: string; district: string; address?: string
   lat?: number; lon?: number; areaHa?: number; graveCount?: number
   managerName?: string; managerPhone?: string; notes?: string
 }
 interface CemeteryPage { total: number; page: number; pageSize: number; items: Cemetery[] }
 interface ObodonProject {
-  id: number; name: string; type?: string; status: string
+  id: number; orgId: number; orgName?: string; name: string; type?: string; status: string
   progress: number; budget?: number; spent?: number
   location?: string; lat?: number; lon?: number
   deadline?: string; responsible?: string
 }
 interface ProtectedTree {
-  id: number; treeType: string; location?: string; age?: number
+  id: number; orgId: number; orgName?: string; treeType: string; location?: string; age?: number
   heightM?: number; trunkCm?: number; status: string
   reason?: string; ecoNumber?: string; lat?: number; lon?: number
 }
+interface Vehicle {
+  id: number; orgId: number; orgName?: string; category: string; name: string; model: string
+  manufactureYear?: number; isWorking: boolean
+  plateNumber?: string; notes?: string
+}
+interface OrgLookup { id: number; name: string }
 
 // ── Color configs (backend status keys) ──────────────────────────────────────
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
@@ -65,6 +74,27 @@ function Spin({ sub }: { sub: string }) {
       <span className="text-xs">Yuklanmoqda...</span>
     </div>
   )
+}
+
+type CemForm = { orgId: number; name: string; district: string; address: string; lat: string; lon: string; areaHa: string; graveCount: string; managerName: string; managerPhone: string; notes: string }
+const CEMFORM0: CemForm = { orgId: 0, name: '', district: '', address: '', lat: '', lon: '', areaHa: '', graveCount: '', managerName: '', managerPhone: '', notes: '' }
+
+type ProjForm = { orgId: number; name: string; type: string; status: string; progress: string; budget: string; spent: string; location: string; lat: string; lon: string; deadline: string; responsible: string }
+const PROJFORM0: ProjForm = { orgId: 0, name: '', type: '', status: 'planned', progress: '0', budget: '', spent: '', location: '', lat: '', lon: '', deadline: '', responsible: '' }
+
+type TreeForm = { orgId: number; treeType: string; ecoNumber: string; status: string; location: string; age: string; heightM: string; trunkCm: string; reason: string; lat: string; lon: string }
+const TREEFORM0: TreeForm = { orgId: 0, treeType: '', ecoNumber: '', status: 'healthy', location: '', age: '', heightM: '', trunkCm: '', reason: '', lat: '', lon: '' }
+
+type VehForm = { orgId: number; category: string; name: string; model: string; manufactureYear: string; isWorking: string; plateNumber: string; notes: string }
+const VEHFORM0: VehForm = { orgId: 0, category: 'I-Avtotransport', name: '', model: '', manufactureYear: '', isWorking: 'true', plateNumber: '', notes: '' }
+
+// ── Shared: tashkilot ro'yxati (global admin uchun tanlash, org-scoped user uchun avtomatik) ──
+function useOrgLookup(enabled: boolean) {
+  return useQuery<OrgLookup[]>({
+    queryKey: ['org-lookup'],
+    queryFn: () => api.get('/organizations/lookup').then(r => r.data),
+    enabled,
+  })
 }
 
 // ── Statistika Tab ────────────────────────────────────────────────────────────
@@ -202,6 +232,62 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
   const [page, setPage]             = useState(1)
   const PAGE_SIZE = 15
 
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+  const qc = useQueryClient()
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal] = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<Cemetery | null>(null)
+  const [form, setForm] = useState<CemForm>(CEMFORM0)
+
+  const [showImport, setShowImport] = useState(false)
+  const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const inp: CSSProperties = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
+  const lbl: CSSProperties = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
+
+  const invalidateCem = () => {
+    qc.invalidateQueries({ queryKey: ['obodon-qabristonlar'], exact: false })
+    qc.invalidateQueries({ queryKey: ['obodon-geo'] })
+    qc.invalidateQueries({ queryKey: ['obodon-districts'] })
+    qc.invalidateQueries({ queryKey: ['obodon-qabristonlar-count'] })
+  }
+  const createMut = useMutation({
+    mutationFn: (d: CemForm) => api.post('/obodonlashtirish/qabristonlar', {
+      orgId: d.orgId, name: d.name, district: d.district, address: d.address || null,
+      lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
+      areaHa: d.areaHa ? parseFloat(d.areaHa) : null, graveCount: d.graveCount ? parseInt(d.graveCount) : null,
+      managerName: d.managerName || null, managerPhone: d.managerPhone || null, notes: d.notes || null,
+    }),
+    onSuccess: () => { invalidateCem(); setModal(null); setForm(CEMFORM0) },
+  })
+  const editMut = useMutation({
+    mutationFn: (d: CemForm) => api.put(`/obodonlashtirish/qabristonlar/${editItem!.id}`, {
+      orgId: d.orgId, name: d.name, district: d.district, address: d.address || null,
+      lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
+      areaHa: d.areaHa ? parseFloat(d.areaHa) : null, graveCount: d.graveCount ? parseInt(d.graveCount) : null,
+      managerName: d.managerName || null, managerPhone: d.managerPhone || null, notes: d.notes || null,
+    }),
+    onSuccess: () => { invalidateCem(); setModal(null) },
+  })
+  const deleteMut = useMutation({
+    mutationFn: () => api.delete(`/obodonlashtirish/qabristonlar/${editItem!.id}`),
+    onSuccess: () => { invalidateCem(); setModal(null); setEditItem(null) },
+  })
+
+  const openCreate = () => { setForm({ ...CEMFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
+  const openEdit = (c: Cemetery) => {
+    setEditItem(c)
+    setForm({ orgId: c.orgId, name: c.name, district: c.district, address: c.address ?? '', lat: c.lat?.toString() ?? '', lon: c.lon?.toString() ?? '', areaHa: c.areaHa?.toString() ?? '', graveCount: c.graveCount?.toString() ?? '', managerName: c.managerName ?? '', managerPhone: c.managerPhone ?? '', notes: c.notes ?? '' })
+    setModal('edit')
+  }
+  const openDelete = (c: Cemetery) => { setEditItem(c); setModal('delete') }
+
   const { data: geoData = [] } = useQuery<Cemetery[]>({
     queryKey: ['obodon-geo'],
     queryFn: () => api.get('/obodonlashtirish/qabristonlar/all-geo').then(r => r.data),
@@ -211,9 +297,9 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
     queryFn: () => api.get('/obodonlashtirish/qabristonlar/districts').then(r => r.data),
   })
   const { data: pageData, isLoading } = useQuery<CemeteryPage>({
-    queryKey: ['obodon-qabristonlar', page, search, district],
+    queryKey: ['obodon-qabristonlar', page, search, district, orgFilter],
     queryFn: () => api.get('/obodonlashtirish/qabristonlar', {
-      params: { page, pageSize: PAGE_SIZE, search: search || undefined, district: district || undefined },
+      params: { page, pageSize: PAGE_SIZE, search: search || undefined, district: district || undefined, orgId: orgFilter || undefined },
     }).then(r => r.data),
     placeholderData: prev => prev,
   })
@@ -291,7 +377,27 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
               className={`flex-1 text-xs bg-transparent focus:outline-none ${txt}`}
             />
           </div>
+          {isGlobalAdmin() && (
+            <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+              className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+              <option value={0}>Barcha tashkilotlar</option>
+              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )}
           <span className={`text-xs ${sub}`}>{pageData?.total ?? 0} ta</span>
+          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/qabristonlar/export', 'qabristonlar.xlsx', { orgId: orgFilter || undefined })}>
+            <Download size={10} /> Export
+          </button>
+          {canManage && (
+            <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}>
+              <Upload size={10} /> Import
+            </button>
+          )}
+          {canManage && (
+            <button style={addBtn} onClick={openCreate}>
+              <Plus size={10} /> Qo'shish
+            </button>
+          )}
         </div>
 
         {/* Map */}
@@ -311,9 +417,10 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                 <table className="w-full text-xs">
                   <thead>
                     <tr className={`border-b ${divider}`}>
-                      {['Nomi', 'Tuman', 'Maydon', 'Qabrlar', 'GPS'].map(h => (
+                      {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Nomi', 'Tuman', 'Maydon', 'Qabrlar', 'GPS'].map(h => (
                         <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                       ))}
+                      {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -323,6 +430,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === c.id ? 'bg-violet-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{c.orgName}</td>}
                         <td className={`px-3 py-2 font-medium ${txt}`} style={{ fontSize: 11 }}>{c.name}</td>
                         <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{c.district}</td>
                         <td className={`px-3 py-2 ${sub}`}>{c.areaHa != null ? `${c.areaHa} ga` : '—'}</td>
@@ -332,10 +440,18 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
                             {c.lat ? '✓' : '—'}
                           </span>
                         </td>
+                        {canManage && (
+                          <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center gap-1">
+                              <button onClick={() => openEdit(c)} style={{ color: '#3b82f6', background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}><Pencil size={12} /></button>
+                              <button onClick={() => openDelete(c)} style={{ color: '#ef4444', background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}><Trash2 size={12} /></button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                     {!pageData?.items.length && (
-                      <tr><td colSpan={5} className={`px-3 py-8 text-center text-xs ${sub}`}>Ma'lumot topilmadi</td></tr>
+                      <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>Ma'lumot topilmadi</td></tr>
                     )}
                   </tbody>
                 </table>
@@ -412,6 +528,80 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
           </div>
         )}
       </div>
+
+      {/* Qabriston Create/Edit Modal */}
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? 'Yangi qabriston' : 'Qabriston tahrirlash'} onClose={() => setModal(null)} size="md">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column' }}>
+                <label style={lbl}>Tashkilot *</label>
+                <select style={inp} value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
+            {([
+              ['name', 'Nomi *', 'text'],
+              ['district', 'Tuman', 'text'],
+              ['address', 'Manzil', 'text'],
+              ['areaHa', 'Maydon (ga)', 'number'],
+              ['graveCount', 'Qabrlar soni', 'number'],
+              ['managerName', "Mas'ul", 'text'],
+              ['managerPhone', 'Telefon', 'text'],
+              ['lat', 'Latitude', 'number'],
+              ['lon', 'Longitude', 'number'],
+            ] as [keyof CemForm, string, string][]).map(([k, label, t]) => (
+              <div key={k} style={{ display: 'flex', flexDirection: 'column' }}>
+                <label style={lbl}>{label}</label>
+                <input type={t} style={inp} value={form[k]} onChange={e => setForm(p => ({ ...p, [k]: e.target.value }))} />
+              </div>
+            ))}
+            <div style={{ gridColumn: '1/-1', display: 'flex', flexDirection: 'column' }}>
+              <label style={lbl}>Izoh</label>
+              <textarea style={{ ...inp, resize: 'vertical' }} rows={2} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'transparent', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+            <button
+              disabled={!form.name || !form.orgId || createMut.isPending || editMut.isPending}
+              onClick={() => modal === 'create' ? createMut.mutate(form) : editMut.mutate(form)}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: (!form.name || !form.orgId) ? 0.5 : 1 }}>
+              {(createMut.isPending || editMut.isPending) ? 'Saqlanmoqda...' : 'Saqlash'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete confirm */}
+      {modal === 'delete' && editItem && (
+        <Modal title="O'chirishni tasdiqlang" onClose={() => setModal(null)} size="sm">
+          <p style={{ fontSize: 13, color: dark ? '#94a3b8' : '#64748b', marginBottom: 16 }}>
+            <b style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{editItem.name}</b> qabristonini o'chirasizmi?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'transparent', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate()} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Import Modal */}
+      {showImport && (
+        <Modal title="Excel Import — Qabristonlar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="qabriston"
+            moduleLabel="Qabristonlar"
+            fieldLabels={{ nomi: 'Nomi', tuman: 'Tuman', gps: 'GPS', maydoni: 'Maydon (ga)', qabrlar: 'Qabrlar', mas_ism: "Mas'ul ismi", mas_tel: 'Telefon', izoh: 'Izoh' }}
+            orgId={importOrgId}
+            onSuccess={() => { invalidateCem(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -424,10 +614,60 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
   const [filterStatus, setFilterStatus] = useState('')
   const [activeLayer, setActiveLayer]  = useState('loyihalar')
 
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+  const qc = useQueryClient()
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal] = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<ObodonProject | null>(null)
+  const [form, setForm] = useState<ProjForm>(PROJFORM0)
+
+  const [showImport, setShowImport] = useState(false)
+  const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const inp: CSSProperties = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
+  const lbl: CSSProperties = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
+
+  const invalidateProj = () => qc.invalidateQueries({ queryKey: ['obodon-loyihalar'], exact: false })
+  const createMut = useMutation({
+    mutationFn: (d: ProjForm) => api.post('/obodonlashtirish/loyihalar', {
+      id: 0, orgId: d.orgId, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
+      budget: d.budget ? parseFloat(d.budget) : null, spent: d.spent ? parseFloat(d.spent) : null,
+      location: d.location || null, lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
+      deadline: d.deadline || null, responsible: d.responsible || null,
+    }),
+    onSuccess: () => { invalidateProj(); setModal(null); setForm(PROJFORM0) },
+  })
+  const editMut = useMutation({
+    mutationFn: (d: ProjForm) => api.put(`/obodonlashtirish/loyihalar/${editItem!.id}`, {
+      id: editItem!.id, orgId: d.orgId, name: d.name, type: d.type || null, status: d.status, progress: parseInt(d.progress) || 0,
+      budget: d.budget ? parseFloat(d.budget) : null, spent: d.spent ? parseFloat(d.spent) : null,
+      location: d.location || null, lat: d.lat ? parseFloat(d.lat) : null, lon: d.lon ? parseFloat(d.lon) : null,
+      deadline: d.deadline || null, responsible: d.responsible || null,
+    }),
+    onSuccess: () => { invalidateProj(); setModal(null) },
+  })
+  const deleteMut = useMutation({
+    mutationFn: () => api.delete(`/obodonlashtirish/loyihalar/${editItem!.id}`),
+    onSuccess: () => { invalidateProj(); setModal(null); setEditItem(null) },
+  })
+  const openCreate = () => { setForm({ ...PROJFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
+  const openEdit = (p: ObodonProject) => {
+    setEditItem(p)
+    setForm({ orgId: p.orgId, name: p.name, type: p.type ?? '', status: p.status, progress: p.progress.toString(), budget: p.budget?.toString() ?? '', spent: p.spent?.toString() ?? '', location: p.location ?? '', lat: p.lat?.toString() ?? '', lon: p.lon?.toString() ?? '', deadline: p.deadline ? p.deadline.slice(0, 10) : '', responsible: p.responsible ?? '' })
+    setModal('edit')
+  }
+  const openDelete = (p: ObodonProject) => { setEditItem(p); setModal('delete') }
+
   const { data: projects = [], isLoading } = useQuery<ObodonProject[]>({
-    queryKey: ['obodon-loyihalar', filterStatus],
+    queryKey: ['obodon-loyihalar', filterStatus, orgFilter],
     queryFn: () => api.get('/obodonlashtirish/loyihalar', {
-      params: { status: filterStatus || undefined },
+      params: { status: filterStatus || undefined, orgId: orgFilter || undefined },
     }).then(r => r.data),
   })
 
@@ -568,15 +808,28 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
         <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1 ${card}`}>
           <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
             <TreePine size={13} className="text-blue-600" /> Loyihalar portfeli
+            <div className="ml-auto flex items-center gap-1.5">
+              {isGlobalAdmin() && (
+                <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+                  className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+                  <option value={0}>Barcha tashkilotlar</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              )}
+              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/loyihalar/export', 'loyihalar.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
+              {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+              {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
+            </div>
           </div>
           {isLoading ? <Spin sub={sub} /> : (
             <div className="overflow-auto" style={{ maxHeight: 200 }}>
               <table className="w-full text-xs">
                 <thead>
                   <tr className={`border-b ${divider}`}>
-                    {['Loyiha', 'Holat', 'Bajarildi', 'Muddat', "Mas'ul"].map(h => (
+                    {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Loyiha', 'Holat', 'Bajarildi', 'Muddat', "Mas'ul"].map(h => (
                       <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                     ))}
+                    {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -588,6 +841,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === p.id ? 'bg-blue-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`}>{p.orgName}</td>}
                         <td className={`px-3 py-2 font-medium ${txt}`}>{p.name}</td>
                         <td className="px-3 py-2">
                           <span className="px-2 py-0.5 rounded-full text-xs font-semibold"
@@ -609,11 +863,19 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                           {p.deadline ? p.deadline.slice(0, 10) : '—'}
                         </td>
                         <td className={`px-3 py-2 ${sub}`}>{p.responsible ?? '—'}</td>
+                        {canManage && (
+                          <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
+                            <div className="flex gap-1">
+                              <button onClick={() => openEdit(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
+                              <button onClick={() => openDelete(p)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 2 }}><Trash2 size={11} /></button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
                   {!projects.length && (
-                    <tr><td colSpan={5} className={`px-3 py-8 text-center text-xs ${sub}`}>
+                    <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
                       Loyihalar yo'q. Excel import orqali qo'shing.
                     </td></tr>
                   )}
@@ -728,6 +990,77 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
           })}
         </div>
       </div>
+
+      {/* Create/Edit modal */}
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? "Yangi loyiha" : "Loyihani tahrirlash"} onClose={() => setModal(null)}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1' }}>
+                <div style={lbl}>Tashkilot *</div>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
+            {([['name','Nomi'],['type','Turi'],['location','Joylashuv'],['responsible',"Mas'ul"],['lat','Kenglik'],['lon','Uzunlik'],['budget','Byudjet (UZS)'],['spent','Sarflangan'],['deadline','Muddat'],['progress','Bajarildi (%)'],['status','Holat']] as [keyof ProjForm, string][]).map(([k, label]) => (
+              <div key={k} style={{ gridColumn: k === 'name' || k === 'location' ? '1/-1' : undefined }}>
+                <div style={lbl}>{label}</div>
+                {k === 'status' ? (
+                  <select value={form[k]} onChange={e => setForm(f => ({...f, [k]: e.target.value}))} style={inp}>
+                    <option value="planned">Rejalashtirilgan</option>
+                    <option value="active">Faol</option>
+                    <option value="completed">Yakunlangan</option>
+                    <option value="delayed">Kechikgan</option>
+                    <option value="paused">To'xtatilgan</option>
+                  </select>
+                ) : (
+                  <input value={form[k]} onChange={e => setForm(f => ({...f, [k]: e.target.value}))}
+                    type={k === 'deadline' ? 'date' : 'text'} style={inp} />
+                )}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
+            <button disabled={createMut.isPending || editMut.isPending || !form.orgId}
+              onClick={() => modal === 'create' ? createMut.mutate(form) : editMut.mutate(form)}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
+              {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete modal */}
+      {modal === 'delete' && editItem && (
+        <Modal title="Loyihani o'chirish" onClose={() => setModal(null)} size="sm">
+          <p style={{ fontSize: 13, marginBottom: 16, color: dark ? '#e2e8f0' : '#1e293b' }}>
+            <b>{editItem.name}</b> — o'chirilsinmi?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate(editItem.id)}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Import Modal */}
+      {showImport && (
+        <Modal title="Excel Import — Loyihalar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="loyiha"
+            moduleLabel="Loyihalar"
+            fieldLabels={{ nomi: 'Loyiha nomi', tur: 'Turi', holati: 'Holati', bajarildi: 'Bajarildi (%)', byudjet: 'Byudjet', sarflangan: 'Sarflangan', joylashuv: 'Joylashuv', gps: 'GPS', muddat: 'Muddat', masul: "Mas'ul" }}
+            orgId={importOrgId}
+            onSuccess={() => { invalidateProj(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -740,9 +1073,37 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
   const [filterStatus, setFilterStatus] = useState('barchasi')
   const [search, setSearch]             = useState('')
 
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+  const qc = useQueryClient()
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal]     = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<ProtectedTree | null>(null)
+  const [form, setForm]         = useState<TreeForm>(TREEFORM0)
+  const [showImport, setShowImport] = useState(false)
+
+  const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const inp: CSSProperties    = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
+  const lbl: CSSProperties    = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
+
+  const invalidateTree = () => qc.invalidateQueries({ queryKey: ['obodon-daraxtlar'] })
+  const createMut = useMutation({ mutationFn: (d: ProtectedTree) => api.post('/obodonlashtirish/daraxtlar', d).then(r => r.data), onSuccess: () => { invalidateTree(); setModal(null) } })
+  const editMut   = useMutation({ mutationFn: (d: ProtectedTree) => api.put(`/obodonlashtirish/daraxtlar/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateTree(); setModal(null) } })
+  const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/obodonlashtirish/daraxtlar/${id}`), onSuccess: () => { invalidateTree(); setModal(null) } })
+
+  const openCreate = () => { setForm({ ...TREEFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
+  const openEdit   = (t: ProtectedTree) => { setEditItem(t); setForm({ orgId: t.orgId, treeType: t.treeType, ecoNumber: t.ecoNumber ?? '', status: t.status, location: t.location ?? '', age: t.age != null ? String(t.age) : '', heightM: t.heightM != null ? String(t.heightM) : '', trunkCm: t.trunkCm != null ? String(t.trunkCm) : '', reason: t.reason ?? '', lat: t.lat != null ? String(t.lat) : '', lon: t.lon != null ? String(t.lon) : '' }); setModal('edit') }
+  const openDelete = (t: ProtectedTree) => { setEditItem(t); setModal('delete') }
+
   const { data: trees = [], isLoading } = useQuery<ProtectedTree[]>({
-    queryKey: ['obodon-daraxtlar'],
-    queryFn: () => api.get('/obodonlashtirish/daraxtlar').then(r => r.data),
+    queryKey: ['obodon-daraxtlar', orgFilter],
+    queryFn: () => api.get('/obodonlashtirish/daraxtlar', { params: { orgId: orgFilter || undefined } }).then(r => r.data),
   })
 
   const filtered = trees.filter(t => {
@@ -880,16 +1241,29 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
         <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden flex-1 ${card}`}>
           <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
             <ShieldCheck size={13} className="text-green-600" /> Himoya ostidagi daraxtlar
-            <span className={`ml-auto ${sub}`}>{filtered.length} ta</span>
+            <span className={sub}>{filtered.length} ta</span>
+            <div className="ml-auto flex items-center gap-1.5">
+              {isGlobalAdmin() && (
+                <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+                  className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+                  <option value={0}>Barcha tashkilotlar</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              )}
+              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/daraxtlar/export', 'daraxtlar.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
+              {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+              {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
+            </div>
           </div>
           {isLoading ? <Spin sub={sub} /> : (
             <div className="overflow-auto" style={{ maxHeight: 220 }}>
               <table className="w-full text-xs">
                 <thead>
                   <tr className={`border-b ${divider}`}>
-                    {['Raqam', 'Tur', 'Yosh', 'Holat', 'Joylashuv'].map(h => (
+                    {[...(isGlobalAdmin() ? ['Tashkilot'] : []), 'Raqam', 'Tur', 'Yosh', 'Holat', 'Joylashuv'].map(h => (
                       <th key={h} className={`px-3 py-1.5 text-left font-semibold ${sub}`}>{h}</th>
                     ))}
+                    {canManage && <th className={`px-3 py-1.5 text-left font-semibold ${sub}`}></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -901,6 +1275,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           selectedId === t.id ? 'bg-green-500/10' : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
+                        {isGlobalAdmin() && <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10.5 }}>{t.orgName}</td>}
                         <td className="px-3 py-2 font-mono font-semibold text-green-600" style={{ fontSize: 10 }}>
                           {t.ecoNumber ?? '—'}
                         </td>
@@ -911,11 +1286,19 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                             style={{ background: cfg.bg, color: cfg.dot }}>{cfg.text}</span>
                         </td>
                         <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{t.location ?? '—'}</td>
+                        {canManage && (
+                          <td className="px-3 py-2" onClick={e => e.stopPropagation()}>
+                            <div className="flex gap-1">
+                              <button onClick={() => openEdit(t)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
+                              <button onClick={() => openDelete(t)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 2 }}><Trash2 size={11} /></button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     )
                   })}
                   {!filtered.length && (
-                    <tr><td colSpan={5} className={`px-3 py-8 text-center text-xs ${sub}`}>
+                    <tr><td colSpan={canManage ? 6 : 5} className={`px-3 py-8 text-center text-xs ${sub}`}>
                       Ma'lumot topilmadi
                     </td></tr>
                   )}
@@ -1030,6 +1413,297 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
           </div>
         )}
       </div>
+
+      {/* Create/Edit modal */}
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? "Yangi daraxt" : "Daraxtni tahrirlash"} onClose={() => setModal(null)}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div style={{ gridColumn: '1/-1' }}>
+                <div style={lbl}>Tashkilot *</div>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
+            {([['treeType','Daraxt turi'],['ecoNumber','Eko raqami'],['status','Holat'],['location','Joylashuv'],['age','Yoshi'],['heightM','Balandlik (m)'],['trunkCm','Qalinlik (sm)'],['lat','Kenglik'],['lon','Uzunlik'],['reason','Himoya sababi']] as [keyof TreeForm, string][]).map(([k, label]) => (
+              <div key={k} style={{ gridColumn: k === 'treeType' || k === 'location' || k === 'reason' ? '1/-1' : undefined }}>
+                <div style={lbl}>{label}</div>
+                {k === 'status' ? (
+                  <select value={form[k]} onChange={e => setForm(f => ({...f, [k]: e.target.value}))} style={inp}>
+                    <option value="healthy">Sog'lom</option>
+                    <option value="sick">Kasal</option>
+                    <option value="dead">Qurib ketgan</option>
+                    <option value="cut">Kesilgan</option>
+                  </select>
+                ) : k === 'reason' ? (
+                  <textarea value={form[k]} onChange={e => setForm(f => ({...f, [k]: e.target.value}))} rows={2} style={{ ...inp, resize: 'none' }} />
+                ) : (
+                  <input value={form[k]} onChange={e => setForm(f => ({...f, [k]: e.target.value}))} style={inp} />
+                )}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 14 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
+            <button disabled={createMut.isPending || editMut.isPending || !form.orgId}
+              onClick={() => {
+                const body = { orgId: form.orgId, treeType: form.treeType, ecoNumber: form.ecoNumber || null, status: form.status, location: form.location || null, age: form.age ? Number(form.age) : null, heightM: form.heightM ? Number(form.heightM) : null, trunkCm: form.trunkCm ? Number(form.trunkCm) : null, reason: form.reason || null, lat: form.lat ? Number(form.lat) : null, lon: form.lon ? Number(form.lon) : null }
+                modal === 'create' ? createMut.mutate({ ...body, id: 0 } as ProtectedTree) : editMut.mutate({ ...body, id: editItem!.id } as ProtectedTree)
+              }}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
+              {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Delete modal */}
+      {modal === 'delete' && editItem && (
+        <Modal title="Daraxtni o'chirish" onClose={() => setModal(null)} size="sm">
+          <p style={{ fontSize: 13, marginBottom: 16, color: dark ? '#e2e8f0' : '#1e293b' }}>
+            <b>{editItem.treeType}</b> — o'chirilsinmi?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate(editItem.id)}
+              style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {showImport && (
+        <Modal title="Excel Import — Daraxtlar" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="daraxt"
+            moduleLabel="Himoya ostidagi daraxtlar"
+            orgId={importOrgId}
+            fieldLabels={{ tur: 'Daraxt turi', joylashuv: 'Joylashuv', yoshi: 'Yoshi', balandlik: 'Balandlik (m)', qalinlik: 'Qalinlik (sm)', holati: 'Holati', gps: 'GPS', eko_raqam: 'Eko raqam', sabab: 'Himoya sababi' }}
+            onSuccess={() => { invalidateTree(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
+    </>
+  )
+}
+
+// ── TransportTab ──────────────────────────────────────────────────────────────
+function TransportTab({ dark, card, txt, sub, divider }: {
+  dark: boolean; card: string; txt: string; sub: string; divider: string
+}) {
+  const { isGlobalAdmin, hasRole, user } = useAuthStore()
+  const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
+  const myOrgId = user?.orgId
+  const { data: orgs = [] } = useOrgLookup(isGlobalAdmin())
+  const [orgFilter, setOrgFilter] = useState(0)
+  const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+
+  const { data: vehicles, isLoading } = useQuery<Vehicle[]>({
+    queryKey: ['obodon-transport', orgFilter],
+    queryFn: () => api.get('/obodonlashtirish/transport', { params: { orgId: orgFilter || undefined } }).then(r => r.data),
+  })
+
+  const catI  = vehicles?.filter(v => v.category === 'I-Avtotransport')  ?? []
+  const catII = vehicles?.filter(v => v.category === 'II-Kichik texnika') ?? []
+  const working = vehicles?.filter(v => v.isWorking).length ?? 0
+  const total   = vehicles?.length ?? 0
+
+  const qc = useQueryClient()
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal]       = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<Vehicle | null>(null)
+  const [form, setForm]         = useState<VehForm>(VEHFORM0)
+  const [showImport, setShowImport] = useState(false)
+
+  const expBtn: CSSProperties = { background: dark ? 'rgba(59,130,246,0.15)' : '#eff6ff', color: '#3b82f6', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const addBtn: CSSProperties = { background: '#3b82f6', color: '#fff', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const impBtn: CSSProperties = { background: dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4', color: '#16a34a', padding: '3px 8px', borderRadius: 5, border: 'none', cursor: 'pointer', fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 3 }
+  const inp: CSSProperties    = { width: '100%', padding: '6px 10px', borderRadius: 6, fontSize: 13, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: dark ? '#0f172a' : '#f8fafc', color: dark ? '#f1f5f9' : '#1e293b', outline: 'none', boxSizing: 'border-box' }
+  const lbl: CSSProperties    = { fontSize: 12, marginBottom: 4, color: dark ? '#94a3b8' : '#64748b' }
+
+  const invalidateVeh = () => qc.invalidateQueries({ queryKey: ['obodon-transport'] })
+  const createMut = useMutation({ mutationFn: (d: Vehicle) => api.post('/obodonlashtirish/transport', d).then(r => r.data), onSuccess: () => { invalidateVeh(); setModal(null) } })
+  const editMut   = useMutation({ mutationFn: (d: Vehicle) => api.put(`/obodonlashtirish/transport/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateVeh(); setModal(null) } })
+  const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/obodonlashtirish/transport/${id}`), onSuccess: () => { invalidateVeh(); setModal(null) } })
+
+  const openEdit   = (v: Vehicle) => { setEditItem(v); setForm({ orgId: v.orgId, category: v.category, name: v.name, model: v.model ?? '', manufactureYear: v.manufactureYear != null ? String(v.manufactureYear) : '', isWorking: String(v.isWorking), plateNumber: v.plateNumber ?? '', notes: v.notes ?? '' }); setModal('edit') }
+  const openDelete = (v: Vehicle) => { setEditItem(v); setModal('delete') }
+
+  if (isLoading) return <div className="flex-1 flex items-center justify-center"><Spin sub={sub} /></div>
+
+  const VehicleTable = ({ items, title, color, category }: { items: Vehicle[]; title: string; color: string; category: string }) => (
+    <div className={`backdrop-blur-md border rounded-xl overflow-hidden shadow-sm ${card}`}>
+      <div className="px-4 py-3 flex items-center gap-2" style={{ borderBottom: `1px solid ${dark ? '#334155' : '#e2e8f0'}` }}>
+        <Truck size={14} style={{ color }} />
+        <span className={`text-sm font-semibold ${txt}`}>{title}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+          <span className="text-xs font-bold" style={{ color }}>{items.length} ta</span>
+          {isGlobalAdmin() && (
+            <select value={orgFilter} onChange={e => setOrgFilter(Number(e.target.value))}
+              className={`text-xs rounded-lg px-2 py-1 border ${dark ? 'bg-slate-800 border-slate-600 text-slate-200' : 'bg-white border-slate-200 text-slate-600'}`}>
+              <option value={0}>Barcha tashkilotlar</option>
+              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )}
+          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/transport/export', 'transport.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
+          {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
+          {canManage && <button style={addBtn} onClick={() => { setForm({ ...VEHFORM0, category, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr className={dark ? 'bg-white/5' : 'bg-slate-50'}>
+              {[...(isGlobalAdmin() ? ['Tashkilot'] : []), '#', 'Nomi', 'Model', 'Yili', 'Raqam', 'Holati'].map((h, i) => (
+                <th key={i} style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 600, fontSize: 11 }}
+                  className={sub}>{h}</th>
+              ))}
+              {canManage && <th style={{ padding: '8px 12px', textAlign: 'left', fontWeight: 600, fontSize: 11 }} className={sub}></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((v, idx) => (
+              <tr key={v.id} style={{ borderTop: `1px solid ${dark ? '#1e293b' : '#f1f5f9'}` }}>
+                {isGlobalAdmin() && <td style={{ padding: '8px 12px' }} className={sub}>{v.orgName}</td>}
+                <td style={{ padding: '8px 12px' }} className={sub}>{idx + 1}</td>
+                <td style={{ padding: '8px 12px', fontWeight: 500 }} className={txt}>{v.name}</td>
+                <td style={{ padding: '8px 12px' }} className={sub}>{v.model}</td>
+                <td style={{ padding: '8px 12px' }} className={sub}>{v.manufactureYear ?? '—'}</td>
+                <td style={{ padding: '8px 12px', fontFamily: 'monospace', fontSize: 12 }} className={txt}>
+                  {v.plateNumber ?? '—'}
+                </td>
+                <td style={{ padding: '8px 12px' }}>
+                  <span style={{
+                    display: 'inline-flex', alignItems: 'center', gap: 5,
+                    padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600,
+                    background: v.isWorking ? (dark ? 'rgba(34,197,94,0.15)' : '#f0fdf4') : (dark ? 'rgba(239,68,68,0.15)' : '#fef2f2'),
+                    color: v.isWorking ? '#16a34a' : '#dc2626',
+                  }}>
+                    <span style={{ width: 5, height: 5, borderRadius: '50%', background: v.isWorking ? '#22c55e' : '#ef4444' }} />
+                    {v.isWorking ? 'Ishlamoqda' : 'Ta\'mirda'}
+                  </span>
+                </td>
+                {canManage && (
+                  <td style={{ padding: '8px 12px' }}>
+                    <div style={{ display: 'flex', gap: 4 }}>
+                      <button onClick={() => openEdit(v)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: 2 }}><Pencil size={11} /></button>
+                      <button onClick={() => openDelete(v)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: 2 }}><Trash2 size={11} /></button>
+                    </div>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      <div className="flex-1 flex flex-col gap-3 min-w-0">
+        {/* Stats row */}
+        <div className="grid grid-cols-3 gap-3">
+          {[
+            { label: 'Jami transport', value: total,           color: '#3b82f6' },
+            { label: 'Ishlamoqda',     value: working,         color: '#22c55e' },
+            { label: "Ta'mirda",       value: total - working, color: '#ef4444' },
+          ].map(s => (
+            <div key={s.label} className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}>
+              <div className="text-2xl font-bold mb-1" style={{ color: s.color }}>{s.value}</div>
+              <div className={`text-xs ${sub}`}>{s.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <VehicleTable items={catI}  title="I — Avtotransport vositalari"  color="#3b82f6" category="I-Avtotransport" />
+        <VehicleTable items={catII} title="II — Kichik texnika vositalari" color="#8b5cf6" category="II-Kichik texnika" />
+      </div>
+
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal title={modal === 'create' ? 'Yangi transport' : 'Tahrirlash'} onClose={() => setModal(null)}>
+          <div style={{ display: 'grid', gap: 10 }}>
+            {isGlobalAdmin() && (
+              <div><label style={lbl}>Tashkilot *</label>
+                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                  <option value={0}>— tanlang —</option>
+                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              </div>
+            )}
+            <div><label style={lbl}>Kategoriya</label>
+              <select value={form.category} onChange={e => setForm(p => ({ ...p, category: e.target.value }))} style={inp}>
+                <option value="I-Avtotransport">I — Avtotransport</option>
+                <option value="II-Kichik texnika">II — Kichik texnika</option>
+              </select>
+            </div>
+            <div><label style={lbl}>Nomi *</label>
+              <input value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} style={inp} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div><label style={lbl}>Model</label>
+                <input value={form.model} onChange={e => setForm(p => ({ ...p, model: e.target.value }))} style={inp} />
+              </div>
+              <div><label style={lbl}>Ishlab chiqarilgan yil</label>
+                <input type="number" value={form.manufactureYear} onChange={e => setForm(p => ({ ...p, manufactureYear: e.target.value }))} style={inp} />
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div><label style={lbl}>Davlat raqami</label>
+                <input value={form.plateNumber} onChange={e => setForm(p => ({ ...p, plateNumber: e.target.value }))} style={inp} />
+              </div>
+              <div><label style={lbl}>Holati</label>
+                <select value={form.isWorking} onChange={e => setForm(p => ({ ...p, isWorking: e.target.value }))} style={inp}>
+                  <option value="true">Ishlamoqda</option>
+                  <option value="false">Ta&apos;mirda</option>
+                </select>
+              </div>
+            </div>
+            <div><label style={lbl}>Izohlar</label>
+              <textarea value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} style={{ ...inp, minHeight: 60 }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+              <button disabled={createMut.isPending || editMut.isPending || !form.orgId} onClick={() => {
+                const d = { ...form, manufactureYear: form.manufactureYear ? Number(form.manufactureYear) : null, isWorking: form.isWorking === 'true' } as unknown as Vehicle
+                if (modal === 'create') createMut.mutate(d)
+                else if (editItem) editMut.mutate({ ...d, id: editItem.id })
+              }} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13, opacity: !form.orgId ? 0.5 : 1 }}>
+                {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'delete' && editItem && (
+        <Modal title="O'chirish" onClose={() => setModal(null)} size="sm">
+          <p style={{ color: dark ? '#94a3b8' : '#64748b', fontSize: 14, marginBottom: 16 }}>
+            <strong style={{ color: dark ? '#f1f5f9' : '#1e293b' }}>{editItem.name}</strong> o&apos;chirilsinmi?
+          </p>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate(editItem.id)} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
+              {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {showImport && (
+        <Modal title="Excel Import — Transport" onClose={() => setShowImport(false)}>
+          <ExcelImport
+            moduleKey="transport"
+            moduleLabel="Transport vositalari"
+            orgId={importOrgId}
+            fieldLabels={{ toifa: 'Toifasi', nomi: 'Nomi', modeli: 'Modeli', yili: 'Ishlab chiqarilgan yil', raqami: 'Davlat raqami', holati: 'Holati', izoh: 'Izoh' }}
+            onSuccess={() => { invalidateVeh(); setShowImport(false) }}
+          />
+        </Modal>
+      )}
     </>
   )
 }
@@ -1039,7 +1713,7 @@ export default function ObodonlashtirishPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
-  const [activeTab, setActiveTab] = useState<'statistika' | 'qabristonlar' | 'loyihalar' | 'daraxtlar'>('statistika')
+  const [activeTab, setActiveTab] = useState<'statistika' | 'qabristonlar' | 'loyihalar' | 'daraxtlar' | 'transport'>('statistika')
 
   const card    = dark ? 'bg-slate-800/80 border-slate-600/40' : 'bg-white/90 border-white/60'
   const txt     = dark ? 'text-slate-100' : 'text-slate-800'
@@ -1047,10 +1721,11 @@ export default function ObodonlashtirishPage() {
   const divider = dark ? 'border-slate-700/60' : 'border-slate-200/70'
 
   const TABS = [
-    { key: 'statistika'  as const, label: 'Statistika',   icon: BarChart2, color: '#3b82f6' },
+    { key: 'statistika'   as const, label: 'Statistika',   icon: BarChart2, color: '#3b82f6' },
     { key: 'qabristonlar' as const, label: 'Qabristonlar', icon: MapPin,    color: '#8b5cf6' },
-    { key: 'loyihalar'   as const, label: 'Loyihalar',     icon: Hammer,    color: '#3b82f6' },
-    { key: 'daraxtlar'   as const, label: 'Daraxtlar',     icon: Leaf,      color: '#16a34a' },
+    { key: 'loyihalar'    as const, label: 'Loyihalar',    icon: Hammer,    color: '#3b82f6' },
+    { key: 'daraxtlar'    as const, label: 'Daraxtlar',    icon: Leaf,      color: '#16a34a' },
+    { key: 'transport'    as const, label: 'Transport',    icon: Truck,     color: '#f59e0b' },
   ]
 
   return (
@@ -1086,6 +1761,7 @@ export default function ObodonlashtirishPage() {
         {activeTab === 'qabristonlar' && <QabristonlarTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />}
         {activeTab === 'loyihalar'    && <LoyihalarTab    dark={dark} card={card} txt={txt} sub={sub} divider={divider} />}
         {activeTab === 'daraxtlar'    && <DaraxtlarTab    dark={dark} card={card} txt={txt} sub={sub} divider={divider} />}
+        {activeTab === 'transport'    && <TransportTab    dark={dark} card={card} txt={txt} sub={sub} divider={divider} />}
       </div>
     </div>
   )

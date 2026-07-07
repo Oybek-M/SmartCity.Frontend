@@ -7,7 +7,7 @@ import Modal from '../components/Modal'
 import { usePermission } from '../hooks/usePermission'
 import {
   Building2, Activity, WifiOff, Phone, MapPin, User2,
-  Mail, ArrowLeft, Pencil, ChevronRight, CheckCircle2, ShieldCheck,
+  Mail, ArrowLeft, Pencil, ChevronRight, CheckCircle2, ShieldCheck, Users,
 } from 'lucide-react'
 
 interface OrgDetail {
@@ -20,6 +20,7 @@ interface OrgDetail {
   latitude: number | null
   longitude: number | null
   isActive: boolean
+  employeesCount: number
   type: { id: number; name: string; icon: string | null; color: string | null } | null
   buildings: {
     id: number
@@ -133,7 +134,7 @@ export default function OrganizationDetailPage() {
   }
 
   const totalSensors = org.buildings.reduce((s, b) => s + b.sensorsCount, 0)
-  const typeIcon = org.type?.icon === 'school' ? '🏫' : org.type?.icon === 'baby' ? '🧒' : '🏛️'
+  const typeIcon = org.type?.icon === 'school' ? '🏫' : org.type?.icon === 'baby' ? '🧒' : org.type?.icon === 'tree' ? '🌳' : '🏛️'
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
@@ -195,7 +196,7 @@ export default function OrganizationDetailPage() {
       </div>
 
       {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
         <StatCard icon={Building2} label="Binolar" value={org.buildings.length}
           color="text-blue-600 dark:text-blue-400" bg="bg-blue-50 dark:bg-blue-900/20" border="border-blue-100 dark:border-blue-900/50" />
         <StatCard icon={Activity} label="Xonalar" value={org.buildings.reduce((s, b) => s + b.roomsCount, 0)}
@@ -204,9 +205,24 @@ export default function OrganizationDetailPage() {
           color="text-green-600 dark:text-green-400" bg="bg-green-50 dark:bg-green-900/20" border="border-green-100 dark:border-green-900/50" />
         <StatCard icon={ShieldCheck} label="Mas'ullar" value={responsibles.length}
           color="text-purple-600 dark:text-purple-400" bg="bg-purple-50 dark:bg-purple-900/20" border="border-purple-100 dark:border-purple-900/50" />
+        <StatCard icon={Users} label="Xodimlar" value={org.employeesCount}
+          color="text-amber-600 dark:text-amber-400" bg="bg-amber-50 dark:bg-amber-900/20" border="border-amber-100 dark:border-amber-900/50"
+          onClick={() => navigate(`/employees?orgId=${org.id}&orgName=${encodeURIComponent(org.name)}`)} />
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+        {/* Employees quick-access */}
+        <div className="lg:col-span-3 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-white/60 dark:border-slate-600/40 rounded-2xl px-5 py-4 shadow-sm flex items-center justify-between">
+          <h2 className="font-semibold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+            <Users size={16} className="text-amber-500" /> Xodimlar — {org.employeesCount} ta
+          </h2>
+          <button
+            onClick={() => navigate(`/employees?orgId=${org.id}&orgName=${encodeURIComponent(org.name)}`)}
+            className="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 flex items-center gap-1 transition-colors">
+            Xodimlarni boshqarish (qo'shish / Excel import) <ChevronRight size={13} />
+          </button>
+        </div>
+
         {/* Buildings table */}
         <div className="lg:col-span-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md border border-white/60 dark:border-slate-600/40 rounded-2xl overflow-hidden shadow-sm">
           <div className="px-5 py-4 border-b border-white/60 dark:border-slate-600/40 flex items-center justify-between">
@@ -354,15 +370,17 @@ export default function OrganizationDetailPage() {
   )
 }
 
-function StatCard({ icon: Icon, label, value, color, bg, border }: {
+function StatCard({ icon: Icon, label, value, color, bg, border, onClick }: {
   icon: React.ElementType; label: string; value: number; color: string; bg: string; border: string
+  onClick?: () => void
 }) {
+  const Tag = onClick ? 'button' : 'div'
   return (
-    <div className={`${bg} border ${border} rounded-xl p-4 shadow-sm`}>
+    <Tag onClick={onClick} className={`${bg} border ${border} rounded-xl p-4 shadow-sm text-left w-full ${onClick ? 'cursor-pointer hover:opacity-80 transition-opacity' : ''}`}>
       <Icon size={18} className={color} />
       <p className="text-2xl font-bold text-slate-800 dark:text-slate-100 mt-2">{value}</p>
       <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{label}</p>
-    </div>
+    </Tag>
   )
 }
 

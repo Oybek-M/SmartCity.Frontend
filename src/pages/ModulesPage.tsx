@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { usePermission } from '../hooks/usePermission'
+import { useAuthStore } from '../store/auth'
 import { useThemeStore } from '../store/theme'
 import { useModuleConfigStore, type CustomModule } from '../store/moduleConfig'
 import {
@@ -83,6 +84,7 @@ interface Module {
   adminOnly?: boolean
   category: string
   isCustom?: boolean
+  groupKey?: string
 }
 
 // ── Categories ──────────────────────────────────────────────────────────────
@@ -100,32 +102,32 @@ const CATEGORIES = [
 
 // ── Base module definitions ──────────────────────────────────────────────────
 const BASE_MODULES: Module[] = [
-  { key: 'infra',      title: 'Infratuzilma',         Icon: Building2,    iconColor: '#1e40af', iconBg: '#dbeafe', to: '/infratuzilma', category: 'infra' },
-  { key: 'geomap',     title: 'Viloyat xaritasi',     Icon: Map,          iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/map',          category: 'infra' },
-  { key: 'atrof',      title: 'Atrof-muhit nazorati', Icon: Activity,     iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/atrof-muhit',  category: 'sensor' },
-  { key: 'crops',      title: "Ekinlar nazorati",     Icon: Sprout,       iconColor: '#16a34a', iconBg: '#dcfce7', to: '/atrof-muhit?tab=ekinlar', category: 'sensor' },
-  { key: 'realtime',   title: 'Doimiy nazorat',       Icon: Eye,          iconColor: '#059669', iconBg: '#d1fae5', to: '/dashboard',    category: 'sensor' },
-  { key: 'mobile',     title: 'Mobil nazorat',        Icon: Smartphone,   iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/mobile',       category: 'iot' },
-  { key: 'alerts',     title: 'Ogohlantirishlar',     Icon: Bell,         iconColor: '#dc2626', iconBg: '#fee2e2', to: '/alerts',       category: 'security' },
-  { key: 'camera',     title: 'Kamera nazorati',      Icon: Camera,       iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/camera',       category: 'security' },
-  { key: 'ai',         title: "Sun'iy intellekt",     Icon: Cpu,          iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/ai-assistant', comingSoon: false, category: 'analytics' },
-  { key: 'economy',    title: 'Iqtisodiy tahlil',     Icon: DollarSign,   iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/', comingSoon: true, category: 'analytics' },
-  { key: 'invest',     title: 'Investitsiya markazi', Icon: TrendingUp,   iconColor: '#047857', iconBg: '#d1fae5', to: '/', comingSoon: true, category: 'analytics' },
-  { key: 'traffic',    title: "Yo'l harakati",        Icon: Car,          iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/yol-harakati', comingSoon: false, category: 'analytics' },
-  { key: 'health',     title: "Sog'liq nazorati",     Icon: Stethoscope,  iconColor: '#059669', iconBg: '#d1fae5', to: '/', comingSoon: true, category: 'social' },
-  { key: 'welfare',    title: 'Farovon hayot',        Icon: Heart,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'social' },
-  { key: 'youth',      title: 'Yoshlar nazorati',     Icon: UserCheck,    iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/', comingSoon: true, category: 'social' },
-  { key: 'narco',      title: 'Giyohvandlik nazorati',Icon: ShieldAlert,  iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/', comingSoon: true, category: 'social' },
-  { key: 'ambulance',  title: 'Tez yordam 24',        Icon: Siren,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'social' },
-  { key: 'greenery',   title: 'Obodonlashtirish',     Icon: Trees,        iconColor: '#15803d', iconBg: '#dcfce7', to: '/obodonlashtirish', category: 'social' },
-  { key: 'clean',      title: 'Toza hudud',           Icon: Trash2,       iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/toza-hudud',       category: 'social' },
-  { key: 'callcenter', title: '24/7 murojaat',        Icon: Phone,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/murojaat', comingSoon: false, category: 'services' },
-  { key: 'mydistrict', title: 'Mening hududim',       Icon: Navigation,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/my-district',      category: 'services' },
-  { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/bilim-markazi', comingSoon: false, category: 'services' },
-  { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin' },
-  { key: 'archive',    title: 'Arxiv',                Icon: Archive,      iconColor: '#4b5563', iconBg: '#f3f4f6', to: '/archive',       adminOnly: true, category: 'admin' },
-  { key: 'navsettings',title: 'Tizim sozlamalari',    Icon: Settings,     iconColor: '#374151', iconBg: '#f3f4f6', to: '/nav-settings',  adminOnly: true, category: 'admin' },
-  { key: 'reports',    title: 'Hisobotlar',           Icon: FileText,     iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/reports',          category: 'admin' },
+  { key: 'infra',      title: 'Infratuzilma',         Icon: Building2,    iconColor: '#1e40af', iconBg: '#dbeafe', to: '/infratuzilma', category: 'infra',     groupKey: 'infrastructure' },
+  { key: 'geomap',     title: 'Viloyat xaritasi',     Icon: Map,          iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/map',          category: 'infra',     groupKey: 'hudud' },
+  { key: 'atrof',      title: 'Atrof-muhit nazorati', Icon: Activity,     iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/atrof-muhit',  category: 'sensor',    groupKey: 'monitoring' },
+  { key: 'crops',      title: "Ekinlar nazorati",     Icon: Sprout,       iconColor: '#16a34a', iconBg: '#dcfce7', to: '/atrof-muhit?tab=ekinlar', category: 'sensor', groupKey: 'monitoring' },
+  { key: 'realtime',   title: 'Doimiy nazorat',       Icon: Eye,          iconColor: '#059669', iconBg: '#d1fae5', to: '/dashboard',    category: 'sensor',    groupKey: 'monitoring' },
+  { key: 'mobile',     title: 'Mobil nazorat',        Icon: Smartphone,   iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/mobile',       category: 'iot',       groupKey: 'infrastructure' },
+  { key: 'alerts',     title: 'Ogohlantirishlar',     Icon: Bell,         iconColor: '#dc2626', iconBg: '#fee2e2', to: '/alerts',       category: 'security',  groupKey: 'alerts' },
+  { key: 'camera',     title: 'Kamera nazorati',      Icon: Camera,       iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/camera',       category: 'security',  groupKey: 'alerts' },
+  { key: 'ai',         title: "Sun'iy intellekt",     Icon: Cpu,          iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/ai-assistant', comingSoon: false, category: 'analytics', groupKey: 'services' },
+  { key: 'economy',    title: 'Iqtisodiy tahlil',     Icon: DollarSign,   iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/', comingSoon: true, category: 'analytics', groupKey: 'reports' },
+  { key: 'invest',     title: 'Investitsiya markazi', Icon: TrendingUp,   iconColor: '#047857', iconBg: '#d1fae5', to: '/', comingSoon: true, category: 'analytics', groupKey: 'reports' },
+  { key: 'traffic',    title: "Yo'l harakati",        Icon: Car,          iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/yol-harakati', comingSoon: false, category: 'analytics', groupKey: 'services' },
+  { key: 'health',     title: "Sog'liq nazorati",     Icon: Stethoscope,  iconColor: '#059669', iconBg: '#d1fae5', to: '/', comingSoon: true, category: 'social',    groupKey: 'services' },
+  { key: 'welfare',    title: 'Farovon hayot',        Icon: Heart,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'social',    groupKey: 'services' },
+  { key: 'youth',      title: 'Yoshlar nazorati',     Icon: UserCheck,    iconColor: '#6d28d9', iconBg: '#ede9fe', to: '/', comingSoon: true, category: 'social',    groupKey: 'services' },
+  { key: 'narco',      title: 'Giyohvandlik nazorati',Icon: ShieldAlert,  iconColor: '#7c3aed', iconBg: '#f3e8ff', to: '/', comingSoon: true, category: 'social',    groupKey: 'services' },
+  { key: 'ambulance',  title: 'Tez yordam 24',        Icon: Siren,        iconColor: '#dc2626', iconBg: '#fee2e2', to: '/', comingSoon: true, category: 'social',    groupKey: 'services' },
+  { key: 'greenery',   title: 'Obodonlashtirish',     Icon: Trees,        iconColor: '#15803d', iconBg: '#dcfce7', to: '/obodonlashtirish', category: 'social',  groupKey: 'hudud' },
+  { key: 'clean',      title: 'Toza hudud',           Icon: Trash2,       iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/toza-hudud',       category: 'social',  groupKey: 'hudud' },
+  { key: 'callcenter', title: '24/7 murojaat',        Icon: Phone,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/murojaat', comingSoon: false, category: 'services', groupKey: 'services' },
+  { key: 'mydistrict', title: 'Mening hududim',       Icon: Navigation,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/my-district',      category: 'services', groupKey: 'services' },
+  { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/bilim-markazi', comingSoon: false, category: 'services', groupKey: 'services' },
+  { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin', groupKey: 'admin' },
+  { key: 'archive',    title: 'Arxiv',                Icon: Archive,      iconColor: '#4b5563', iconBg: '#f3f4f6', to: '/archive',       adminOnly: true, category: 'admin', groupKey: 'admin' },
+  { key: 'navsettings',title: 'Tizim sozlamalari',    Icon: Settings,     iconColor: '#374151', iconBg: '#f3f4f6', to: '/nav-settings',  adminOnly: true, category: 'admin', groupKey: 'settings' },
+  { key: 'reports',    title: 'Hisobotlar',           Icon: FileText,     iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/reports',          category: 'admin',    groupKey: 'reports' },
 ]
 
 // ── Icon color presets ───────────────────────────────────────────────────────
@@ -258,6 +260,7 @@ const emptyCustom: Omit<CustomModule, 'key'> = {
 // ── Main component ───────────────────────────────────────────────────────────
 export default function ModulesPage() {
   const { isAdminUp } = usePermission()
+  const { user } = useAuthStore()
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
@@ -301,9 +304,13 @@ export default function ModulesPage() {
   }, [cfg.titleOverrides, cfg.comingSoonOverrides, cfg.customModules])
 
   const visibleModules = useMemo(() => {
+    const userModules = user?.modules ?? []
+    const hasModuleRestriction = !isAdminUp && userModules.length > 0
+
     let list = allModules.filter(m => {
       if (m.adminOnly && !isAdminUp) return false
       if (!adminMode && cfg.hidden[m.key]) return false
+      if (hasModuleRestriction && m.groupKey && !userModules.includes(m.groupKey)) return false
       return true
     })
 
@@ -317,7 +324,7 @@ export default function ModulesPage() {
     }
 
     return list
-  }, [allModules, isAdminUp, adminMode, cfg.hidden, activeCategory, search])
+  }, [allModules, isAdminUp, adminMode, cfg.hidden, activeCategory, search, user])
 
   const totalVisible = allModules.filter(m => !(m.adminOnly && !isAdminUp) && !cfg.hidden[m.key]).length
   const hasFilter = search !== '' || activeCategory !== 'all'
