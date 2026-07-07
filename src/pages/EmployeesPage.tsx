@@ -24,7 +24,7 @@ interface Employee {
   address?: string
   phoneNumber?: string
 }
-interface OrgLookup { id: number; name: string }
+interface OrgLookup { id: number; name: string; district?: string | null; typeId?: number; sector?: string }
 interface EmployeePage {
   total: number
   page: number
@@ -60,10 +60,24 @@ export default function EmployeesPage() {
 
   const [search, setSearch]   = useState('')
   const [dept, setDept]       = useState('')
+  const [sectorFilter, setSectorFilter]     = useState('')
+  const [districtFilter, setDistrictFilter] = useState('')
   const [orgFilter, setOrgFilter] = useState(lockedOrgId)
+  const [sortBy, setSortBy]   = useState('')
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [page, setPage]       = useState(1)
   const [importError, setImportError] = useState<string | null>(null)
   const PAGE_SIZE = 20
+
+  const toggleSort = (key: string) => {
+    setSortBy(prev => {
+      if (prev === key) { setSortDir(d => d === 'asc' ? 'desc' : 'asc'); return key }
+      setSortDir('asc')
+      return key
+    })
+    setPage(1)
+  }
+  const sortIndicator = (key: string) => sortBy === key ? (sortDir === 'asc' ? ' ▲' : ' ▼') : ''
 
   const { isGlobalAdmin, hasRole, user } = useAuthStore()
   const canManage = hasRole(['developer', 'superadmin', 'admin', 'orgresponsible'])
@@ -88,15 +102,30 @@ export default function EmployeesPage() {
     enabled: isGlobalAdmin(),
   })
 
+  const sectorOptions = Array.from(new Set(orgs.map(o => o.sector).filter((s): s is string => !!s))).sort()
+  const districtOptions = Array.from(new Set(
+    orgs.filter(o => !sectorFilter || o.sector === sectorFilter)
+      .map(o => o.district)
+      .filter((d): d is string => !!d)
+  )).sort()
+  const orgOptions = orgs.filter(o =>
+    (!sectorFilter || o.sector === sectorFilter) &&
+    (!districtFilter || o.district === districtFilter)
+  )
+
   const { data: stats } = useQuery<Stats>({
     queryKey: ['employees-stats'],
     queryFn: () => api.get('/employees/stats').then(r => r.data),
   })
 
   const { data, isLoading } = useQuery<EmployeePage>({
-    queryKey: ['employees', page, search, dept, orgFilter],
+    queryKey: ['employees', page, search, dept, orgFilter, sectorFilter, districtFilter, sortBy, sortDir],
     queryFn: () => api.get('/employees', {
-      params: { page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined, orgId: orgFilter || undefined }
+      params: {
+        page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined,
+        orgId: orgFilter || undefined, sector: sectorFilter || undefined, district: districtFilter || undefined,
+        sortBy: sortBy || undefined, sortDir: sortBy ? sortDir : undefined,
+      }
     }).then(r => r.data),
     placeholderData: prev => prev,
   })
@@ -197,7 +226,7 @@ export default function EmployeesPage() {
           <input
             value={search}
             onChange={e => { setSearch(e.target.value); setPage(1) }}
-            placeholder="Ism yoki lavozim bo'yicha izlash..."
+            placeholder="Ism, lavozim, bo'lim, tashkilot yoki telefon bo'yicha izlash..."
             style={{
               width: '100%', paddingLeft: 36, paddingRight: 12, paddingTop: 8, paddingBottom: 8,
               borderRadius: 8, border: `1px solid ${border}`, background: bg,
@@ -205,6 +234,26 @@ export default function EmployeesPage() {
             }}
           />
         </div>
+        {isGlobalAdmin() && !lockedOrgId && (
+          <>
+            <select
+              value={sectorFilter}
+              onChange={e => { setSectorFilter(e.target.value); setDistrictFilter(''); setOrgFilter(0); setPage(1) }}
+              style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
+            >
+              <option value=''>Barcha bo'limlar</option>
+              {sectorOptions.map(s => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <select
+              value={districtFilter}
+              onChange={e => { setDistrictFilter(e.target.value); setOrgFilter(0); setPage(1) }}
+              style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
+            >
+              <option value=''>Barcha hududlar</option>
+              {districtOptions.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
+          </>
+        )}
         <select
           value={dept}
           onChange={e => { setDept(e.target.value); setPage(1) }}
@@ -212,8 +261,9 @@ export default function EmployeesPage() {
             padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`,
             background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer'
           }}
+          title="Brigada turi"
         >
-          <option value=''>Barcha bo'limlar</option>
+          <option value=''>Barcha brigadalar</option>
           <option value='Qabriston'>Qabriston bo'limi</option>
           <option value='Obodon'>Obodonlashtirish bo'limi</option>
         </select>
@@ -229,7 +279,7 @@ export default function EmployeesPage() {
               style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
             >
               <option value={0}>Barcha tashkilotlar</option>
-              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+              {orgOptions.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           )
         )}
@@ -263,11 +313,21 @@ export default function EmployeesPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
                 <tr style={{ background: dark ? '#1e293b' : '#f1f5f9', borderBottom: `1px solid ${border}` }}>
-                  {['#', ...(isGlobalAdmin() && !lockedOrgId ? ['Tashkilot'] : []), 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
-                    <th key={i} style={{
+                  {([
+                    { label: '#' },
+                    ...(isGlobalAdmin() && !lockedOrgId ? [{ label: 'Tashkilot', key: 'orgname' }] : []),
+                    { label: 'F.I.Sh.', key: 'fullname' },
+                    { label: 'Lavozim', key: 'position' },
+                    { label: "Bo'lim", key: 'department' },
+                    { label: 'Yoshi', key: 'birthdate' },
+                    { label: 'Telefon', key: 'phone' },
+                    { label: 'Manzil', key: 'address' },
+                  ] as { label: string; key?: string }[]).map((c, i) => (
+                    <th key={i} onClick={c.key ? () => toggleSort(c.key!) : undefined} style={{
                       padding: '10px 14px', textAlign: 'left', fontWeight: 600,
-                      fontSize: 12, color: muted, whiteSpace: 'nowrap'
-                    }}>{h}</th>
+                      fontSize: 12, color: muted, whiteSpace: 'nowrap',
+                      cursor: c.key ? 'pointer' : 'default', userSelect: 'none'
+                    }}>{c.label}{c.key ? sortIndicator(c.key) : ''}</th>
                   ))}
                   {canManage && <th style={{ padding: '10px 14px', textAlign: 'left', fontWeight: 600, fontSize: 12, color: muted, whiteSpace: 'nowrap' }}></th>}
                 </tr>
@@ -370,7 +430,14 @@ export default function EmployeesPage() {
       {(modal === 'create' || modal === 'edit') && (
         <Modal title={modal === 'create' ? 'Yangi xodim' : 'Tahrirlash'} onClose={() => setModal(null)}>
           <div style={{ display: 'grid', gap: 10 }}>
-            {isGlobalAdmin() && (
+            {isGlobalAdmin() && lockedOrgId > 0 && (
+              <div><label style={lbl}>Tashkilot</label>
+                <div style={{ ...inp, display: 'flex', alignItems: 'center', background: dark ? '#0f172a' : '#f1f5f9', color: muted }}>
+                  {lockedOrgName || orgs.find(o => o.id === lockedOrgId)?.name || `Tashkilot #${lockedOrgId}`}
+                </div>
+              </div>
+            )}
+            {isGlobalAdmin() && !lockedOrgId && (
               <div><label style={lbl}>Tashkilot *</label>
                 <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
                   <option value={0}>— tanlang —</option>
@@ -404,7 +471,7 @@ export default function EmployeesPage() {
               <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
               <button disabled={createMut.isPending || editMut.isPending || !form.orgId || !form.fullName || !form.position} onClick={() => {
                 const d = { ...form, birthDate: form.birthDate || null }
-                if (modal === 'create') createMut.mutate(form)
+                if (modal === 'create') createMut.mutate(d)
                 else if (editItem) editMut.mutate({ ...editItem, ...d } as Employee)
               }} style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
                 {createMut.isPending || editMut.isPending ? 'Saqlanmoqda...' : 'Saqlash'}
