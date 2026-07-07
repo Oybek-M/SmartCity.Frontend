@@ -11,7 +11,7 @@ import { useAuthStore } from '../store/auth'
 import ModuleMap from '../components/ModuleMap'
 import Modal from '../components/Modal'
 import ExcelImport from '../components/ExcelImport'
-import { api } from '../lib/api'
+import { api, downloadXlsx } from '../lib/api'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface ObodonStatistic {
@@ -74,15 +74,6 @@ function Spin({ sub }: { sub: string }) {
       <span className="text-xs">Yuklanmoqda...</span>
     </div>
   )
-}
-
-function downloadXlsx(path: string, filename: string) {
-  api.get(path, { responseType: 'blob' }).then(res => {
-    const url = URL.createObjectURL(new Blob([res.data]))
-    const a = document.createElement('a')
-    a.href = url; a.download = filename; a.click()
-    URL.revokeObjectURL(url)
-  })
 }
 
 type CemForm = { orgId: number; name: string; district: string; address: string; lat: string; lon: string; areaHa: string; graveCount: string; managerName: string; managerPhone: string; notes: string }
@@ -394,7 +385,7 @@ function QabristonlarTab({ dark, card, txt, sub, divider }: {
             </select>
           )}
           <span className={`text-xs ${sub}`}>{pageData?.total ?? 0} ta</span>
-          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/qabristonlar/export', 'qabristonlar.xlsx')}>
+          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/qabristonlar/export', 'qabristonlar.xlsx', { orgId: orgFilter || undefined })}>
             <Download size={10} /> Export
           </button>
           {canManage && (
@@ -825,7 +816,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
                   {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
               )}
-              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/loyihalar/export', 'loyihalar.xlsx')}><Download size={10} /> Export</button>
+              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/loyihalar/export', 'loyihalar.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
               {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
               {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
             </div>
@@ -1259,7 +1250,7 @@ function DaraxtlarTab({ dark, card, txt, sub, divider }: {
                   {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
                 </select>
               )}
-              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/daraxtlar/export', 'daraxtlar.xlsx')}><Download size={10} /> Export</button>
+              <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/daraxtlar/export', 'daraxtlar.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
               {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
               {canManage && <button style={addBtn} onClick={openCreate}><Plus size={10} /> Qo'shish</button>}
             </div>
@@ -1557,7 +1548,7 @@ function TransportTab({ dark, card, txt, sub, divider }: {
               {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
             </select>
           )}
-          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/transport/export', 'transport.xlsx')}><Download size={10} /> Export</button>
+          <button style={expBtn} onClick={() => downloadXlsx('/obodonlashtirish/transport/export', 'transport.xlsx', { orgId: orgFilter || undefined })}><Download size={10} /> Export</button>
           {canManage && <button style={{ ...impBtn, opacity: importOrgId ? 1 : 0.5 }} onClick={() => importOrgId && setShowImport(true)} title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}><Upload size={10} /> Import</button>}
           {canManage && <button style={addBtn} onClick={() => { setForm({ ...VEHFORM0, category, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }}><Plus size={10} /> Qo'shish</button>}
         </div>

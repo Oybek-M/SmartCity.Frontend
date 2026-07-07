@@ -6,7 +6,7 @@ import { useThemeStore } from '../store/theme'
 import { useAuthStore } from '../store/auth'
 import Modal from '../components/Modal'
 import ExcelImport from '../components/ExcelImport'
-import { api } from '../lib/api'
+import { api, downloadXlsx } from '../lib/api'
 
 const EMPLOYEE_FIELD_LABELS: Record<string, string> = {
   fullname: 'F.I.Sh.', lavozim: 'Lavozim', bolim: "Bo'lim",
@@ -43,15 +43,6 @@ const DEPT_LABELS: Record<string, string> = {
 
 type EmpForm = { orgId: number; fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
 const EMPFORM0: EmpForm = { orgId: 0, fullName: '', position: '', department: '', birthDate: '', address: '', phoneNumber: '' }
-
-function downloadXlsx(path: string, filename: string) {
-  api.get(path, { responseType: 'blob' }).then(res => {
-    const url = URL.createObjectURL(new Blob([res.data]))
-    const a = document.createElement('a')
-    a.href = url; a.download = filename; a.click()
-    URL.revokeObjectURL(url)
-  })
-}
 
 function calcAge(birthDate?: string) {
   if (!birthDate) return null
@@ -242,7 +233,7 @@ export default function EmployeesPage() {
             </select>
           )
         )}
-        <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx')}><Download size={12} /> Export</button>
+        <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx', { orgId: orgFilter || undefined })}><Download size={12} /> Export</button>
         {canManage && (
           <button style={expBtn} onClick={handleImportClick}>
             <Upload size={12} /> Import
