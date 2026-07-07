@@ -219,7 +219,7 @@ export default function OrganizationsPage() {
                 <div className="flex items-start gap-3 mb-3">
                   <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 text-lg"
                     style={{ background: o.type?.color ? `${o.type.color}22` : '#e8f0fb' }}>
-                    {o.type?.icon === 'school' ? '🏫' : o.type?.icon === 'baby' ? '🧒' : '🏛️'}
+                    {o.type?.icon === 'school' ? '🏫' : o.type?.icon === 'baby' ? '🧒' : o.type?.icon === 'tree' ? '🌳' : '🏛️'}
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-semibold text-slate-800 dark:text-slate-100 truncate">{o.name}</p>

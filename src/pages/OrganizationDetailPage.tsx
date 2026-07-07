@@ -134,7 +134,7 @@ export default function OrganizationDetailPage() {
   }
 
   const totalSensors = org.buildings.reduce((s, b) => s + b.sensorsCount, 0)
-  const typeIcon = org.type?.icon === 'school' ? '🏫' : org.type?.icon === 'baby' ? '🧒' : '🏛️'
+  const typeIcon = org.type?.icon === 'school' ? '🏫' : org.type?.icon === 'baby' ? '🧒' : org.type?.icon === 'tree' ? '🌳' : '🏛️'
 
   return (
     <div className="p-6 max-w-5xl mx-auto">
