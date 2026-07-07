@@ -57,9 +57,10 @@ const LOYIHALAR = [
 // ── Andijon viloyati 16 tumani/shahri (Mfy.District bilan bir xil kanonik ro'yxat) ─
 const DISTRICT_COLORS: Record<string, string> = {
   'Andijon shahar':      '#1e40af',
+  'Andijon tumani':      '#2563eb',
   'Asaka tumani':        '#0891b2',
   'Baliqchi tumani':     '#0d9488',
-  'Boz tumani':          '#16a34a',
+  "Bo'ston tumani":      '#16a34a',
   'Buloqboshi tumani':   '#65a30d',
   'Izboskan tumani':     '#ca8a04',
   "Jalaqudug' tumani":   '#d97706',
@@ -67,7 +68,6 @@ const DISTRICT_COLORS: Record<string, string> = {
   "Oltinko'l tumani":    '#9333ea',
   'Paxtaobod tumani':    '#7c3aed',
   "Qo'rg'ontepa tumani": '#1e3a5f',
-  "Qo'shtepa tumani":    '#0369a1',
   'Shahrixon tumani':    '#db2777',
   "Ulug'nor tumani":     '#0e7490',
   "Xo'jaobod tumani":    '#ea580c',
@@ -75,12 +75,8 @@ const DISTRICT_COLORS: Record<string, string> = {
 }
 const DISTRICT_ORDER = Object.keys(DISTRICT_COLORS)
 
-// GeoJSON'da chegara topilmagan tumanlar uchun taxminiy markaz nuqtasi (OSM ma'lumoti
-// hali rasmiy 2022-yildagi tuman bo'linishini aks ettirmagan — frontend/public/geo/andijon-tumanlar.geojson
-// izohiga qarang)
-const FALLBACK_POINTS: Record<string, [number, number]> = {
-  "Qo'shtepa tumani": [40.6464, 72.6486],
-}
+// GeoJSON'da chegara topilmagan tumanlar uchun taxminiy markaz nuqtasi
+const FALLBACK_POINTS: Record<string, [number, number]> = {}
 
 interface MfyItem { id: number; name: string; district: string }
 interface DistrictInfo { name: string; color: string; mfyCount: number }
