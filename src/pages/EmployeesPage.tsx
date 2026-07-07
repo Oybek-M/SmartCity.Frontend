@@ -1,6 +1,7 @@
 import { type CSSProperties, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Users, Search, Loader2, ChevronLeft, ChevronRight, Plus, Pencil, Trash2, Download, Upload } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Users, Search, Loader2, ChevronLeft, ChevronRight, ArrowLeft, Plus, Pencil, Trash2, Download, Upload } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import { useAuthStore } from '../store/auth'
 import Modal from '../components/Modal'
@@ -62,10 +63,15 @@ export default function EmployeesPage() {
   const { theme } = useThemeStore()
   const dark = theme === 'dark' || theme === 'night'
 
+  const [searchParams] = useSearchParams()
+  const lockedOrgId   = Number(searchParams.get('orgId') || 0) || 0
+  const lockedOrgName = searchParams.get('orgName') || ''
+
   const [search, setSearch]   = useState('')
   const [dept, setDept]       = useState('')
-  const [orgFilter, setOrgFilter] = useState(0)
+  const [orgFilter, setOrgFilter] = useState(lockedOrgId)
   const [page, setPage]       = useState(1)
+  const [importError, setImportError] = useState<string | null>(null)
   const PAGE_SIZE = 20
 
   const { isGlobalAdmin, hasRole, user } = useAuthStore()
@@ -78,6 +84,12 @@ export default function EmployeesPage() {
   const [form, setForm]         = useState<EmpForm>(EMPFORM0)
   const [showImport, setShowImport] = useState(false)
   const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
+
+  const handleImportClick = () => {
+    if (!importOrgId) { setImportError('Import qilishdan oldin yuqoridagi ro\'yxatdan tashkilotni tanlang'); return }
+    setImportError(null)
+    setShowImport(true)
+  }
 
   const { data: orgs = [] } = useQuery<OrgLookup[]>({
     queryKey: ['org-lookup'],
@@ -124,7 +136,7 @@ export default function EmployeesPage() {
     setModal('edit')
   }
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
-  const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? 0 : (myOrgId ?? 0) }); setModal('create') }
+  const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) }); setModal('create') }
 
   const DEPT_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
     Qabriston: { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
@@ -134,13 +146,24 @@ export default function EmployeesPage() {
   return (
     <div style={{ minHeight: '100vh', background: bg, padding: '24px', color: text }}>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-        <Users size={28} color='#3b82f6' />
-        <div>
-          <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Xodimlar ro'yxati</h1>
-          <p style={{ fontSize: 13, color: muted, margin: 0 }}>
-            {isGlobalAdmin() ? 'Barcha tashkilotlar xodimlari' : 'Tashkilotingiz xodimlari'}
-          </p>
+      <div style={{ marginBottom: 24 }}>
+        {lockedOrgId > 0 && isGlobalAdmin() && (
+          <Link to={`/organizations/${lockedOrgId}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: muted, textDecoration: 'none', marginBottom: 10 }}>
+            <ArrowLeft size={14} /> Tashkilotga qaytish
+          </Link>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <Users size={28} color='#3b82f6' />
+          <div>
+            <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>
+              {lockedOrgId > 0 && lockedOrgName ? `${lockedOrgName} — xodimlar` : "Xodimlar ro'yxati"}
+            </h1>
+            <p style={{ fontSize: 13, color: muted, margin: 0 }}>
+              {lockedOrgId > 0
+                ? "Shu tashkilot uchun xodim qo'shing yoki Excel orqali import qiling"
+                : (isGlobalAdmin() ? 'Barcha tashkilotlar xodimlari' : 'Tashkilotingiz xodimlari')}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -204,27 +227,39 @@ export default function EmployeesPage() {
           <option value='Obodon'>Obodonlashtirish bo'limi</option>
         </select>
         {isGlobalAdmin() && (
-          <select
-            value={orgFilter}
-            onChange={e => { setOrgFilter(Number(e.target.value)); setPage(1) }}
-            style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
-          >
-            <option value={0}>Barcha tashkilotlar</option>
-            {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
+          lockedOrgId > 0 ? (
+            <span style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, fontWeight: 600 }}>
+              {lockedOrgName || orgs.find(o => o.id === lockedOrgId)?.name || `Tashkilot #${lockedOrgId}`}
+            </span>
+          ) : (
+            <select
+              value={orgFilter}
+              onChange={e => { setOrgFilter(Number(e.target.value)); setPage(1) }}
+              style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer' }}
+            >
+              <option value={0}>Barcha tashkilotlar</option>
+              {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          )
         )}
         <button style={expBtn} onClick={() => downloadXlsx('/employees/export', 'xodimlar.xlsx')}><Download size={12} /> Export</button>
         {canManage && (
-          <button
-            style={{ ...expBtn, opacity: importOrgId ? 1 : 0.5 }}
-            onClick={() => importOrgId && setShowImport(true)}
-            title={importOrgId ? undefined : 'Avval tashkilotni tanlang'}
-          >
+          <button style={expBtn} onClick={handleImportClick}>
             <Upload size={12} /> Import
           </button>
         )}
         {canManage && <button style={addBtn} onClick={openCreate}><Plus size={12} /> Qo'shish</button>}
       </div>
+
+      {importError && (
+        <div style={{
+          background: dark ? 'rgba(239,68,68,0.12)' : '#fef2f2', border: `1px solid ${dark ? 'rgba(239,68,68,0.3)' : '#fecaca'}`,
+          color: '#dc2626', borderRadius: 8, padding: '10px 14px', marginBottom: 16, fontSize: 13, display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        }}>
+          {importError}
+          <button onClick={() => setImportError(null)} style={{ background: 'none', border: 'none', color: '#dc2626', cursor: 'pointer', fontSize: 13 }}>✕</button>
+        </div>
+      )}
 
       {/* Table */}
       <div style={{ background: card, border: `1px solid ${border}`, borderRadius: 12, overflow: 'hidden' }}>
@@ -237,7 +272,7 @@ export default function EmployeesPage() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
               <thead>
                 <tr style={{ background: dark ? '#1e293b' : '#f1f5f9', borderBottom: `1px solid ${border}` }}>
-                  {['#', ...(isGlobalAdmin() ? ['Tashkilot'] : []), 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
+                  {['#', ...(isGlobalAdmin() && !lockedOrgId ? ['Tashkilot'] : []), 'F.I.Sh.', 'Lavozim', "Bo'lim", 'Yoshi', 'Telefon', 'Manzil'].map((h, i) => (
                     <th key={i} style={{
                       padding: '10px 14px', textAlign: 'left', fontWeight: 600,
                       fontSize: 12, color: muted, whiteSpace: 'nowrap'
@@ -261,7 +296,7 @@ export default function EmployeesPage() {
                       <td style={{ padding: '10px 14px', color: muted }}>
                         {(page - 1) * PAGE_SIZE + idx + 1}
                       </td>
-                      {isGlobalAdmin() && (
+                      {isGlobalAdmin() && !lockedOrgId && (
                         <td style={{ padding: '10px 14px', color: muted, whiteSpace: 'nowrap' }}>{emp.orgName}</td>
                       )}
                       <td style={{ padding: '10px 14px', fontWeight: 500 }}>{emp.fullName}</td>

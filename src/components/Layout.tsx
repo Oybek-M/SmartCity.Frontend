@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import type { DashboardStats } from '../types'
 import {
-  Bell, Settings, Building2,
+  Activity, Bell, Settings, Building2,
   LogOut, User, Users, Archive,
   Sun, Moon, CloudMoon, ChevronRight, ChevronDown,
   LayoutDashboard, Globe, BarChart3, SlidersHorizontal, LayoutGrid,
