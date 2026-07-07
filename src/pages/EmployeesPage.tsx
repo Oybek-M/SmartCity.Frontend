@@ -36,11 +36,6 @@ interface Stats {
   byDepartment: { department: string; count: number }[]
 }
 
-const DEPT_LABELS: Record<string, string> = {
-  Qabriston: 'Qabriston bo\'limi',
-  Obodon:    'Obodonlashtirish bo\'limi',
-}
-
 type EmpForm = { orgId: number; fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
 const EMPFORM0: EmpForm = { orgId: 0, fullName: '', position: '', department: '', birthDate: '', address: '', phoneNumber: '' }
 
@@ -59,7 +54,6 @@ export default function EmployeesPage() {
   const lockedOrgName = searchParams.get('orgName') || ''
 
   const [search, setSearch]   = useState('')
-  const [dept, setDept]       = useState('')
   const [sectorFilter, setSectorFilter]     = useState('')
   const [districtFilter, setDistrictFilter] = useState('')
   const [orgFilter, setOrgFilter] = useState(lockedOrgId)
@@ -119,10 +113,10 @@ export default function EmployeesPage() {
   })
 
   const { data, isLoading } = useQuery<EmployeePage>({
-    queryKey: ['employees', page, search, dept, orgFilter, sectorFilter, districtFilter, sortBy, sortDir],
+    queryKey: ['employees', page, search, orgFilter, sectorFilter, districtFilter, sortBy, sortDir],
     queryFn: () => api.get('/employees', {
       params: {
-        page, pageSize: PAGE_SIZE, search: search || undefined, department: dept || undefined,
+        page, pageSize: PAGE_SIZE, search: search || undefined,
         orgId: orgFilter || undefined, sector: sectorFilter || undefined, district: districtFilter || undefined,
         sortBy: sortBy || undefined, sortDir: sortBy ? sortDir : undefined,
       }
@@ -158,9 +152,17 @@ export default function EmployeesPage() {
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
   const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) }); setModal('create') }
 
-  const DEPT_COLORS: Record<string, { bg: string; text: string; dot: string }> = {
-    Qabriston: { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
-    Obodon:    { bg: dark ? '#052e16' : '#dcfce7', text: dark ? '#86efac' : '#15803d', dot: '#22c55e' },
+  const DEPT_COLOR_PALETTE = [
+    { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
+    { bg: dark ? '#052e16' : '#dcfce7', text: dark ? '#86efac' : '#15803d', dot: '#22c55e' },
+    { bg: dark ? '#431407' : '#ffedd5', text: dark ? '#fdba74' : '#c2410c', dot: '#f97316' },
+    { bg: dark ? '#164e63' : '#cffafe', text: dark ? '#67e8f9' : '#0e7490', dot: '#06b6d4' },
+  ]
+  const deptColor = (department: string) => {
+    if (!department) return { bg: card, text: muted, dot: '#94a3b8' }
+    let hash = 0
+    for (let i = 0; i < department.length; i++) hash = (hash * 31 + department.charCodeAt(i)) >>> 0
+    return DEPT_COLOR_PALETTE[hash % DEPT_COLOR_PALETTE.length]
   }
 
   return (
@@ -199,8 +201,8 @@ export default function EmployeesPage() {
             <div style={{ fontSize: 12, color: muted }}>Jami xodimlar</div>
           </div>
         </div>
-        {stats?.byDepartment.map(d => {
-          const clr = DEPT_COLORS[d.department] ?? { bg: card, text: muted, dot: '#94a3b8' }
+        {stats?.byDepartment.filter(d => d.department).map(d => {
+          const clr = deptColor(d.department)
           return (
             <div key={d.department} style={{
               background: clr.bg, border: `1px solid ${border}`, borderRadius: 12,
@@ -209,7 +211,7 @@ export default function EmployeesPage() {
               <div style={{ width: 12, height: 12, borderRadius: '50%', background: clr.dot, flexShrink: 0 }} />
               <div>
                 <div style={{ fontSize: 28, fontWeight: 700, color: clr.text }}>{d.count}</div>
-                <div style={{ fontSize: 12, color: clr.text, opacity: 0.8 }}>{DEPT_LABELS[d.department] ?? d.department}</div>
+                <div style={{ fontSize: 12, color: clr.text, opacity: 0.8 }}>{d.department}</div>
               </div>
             </div>
           )
@@ -254,19 +256,6 @@ export default function EmployeesPage() {
             </select>
           </>
         )}
-        <select
-          value={dept}
-          onChange={e => { setDept(e.target.value); setPage(1) }}
-          style={{
-            padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`,
-            background: bg, color: text, fontSize: 14, outline: 'none', cursor: 'pointer'
-          }}
-          title="Brigada turi"
-        >
-          <option value=''>Barcha brigadalar</option>
-          <option value='Qabriston'>Qabriston bo'limi</option>
-          <option value='Obodon'>Obodonlashtirish bo'limi</option>
-        </select>
         {isGlobalAdmin() && (
           lockedOrgId > 0 ? (
             <span style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${border}`, background: bg, color: text, fontSize: 14, fontWeight: 600 }}>
@@ -334,7 +323,7 @@ export default function EmployeesPage() {
               </thead>
               <tbody>
                 {data?.items.map((emp, idx) => {
-                  const clr = DEPT_COLORS[emp.department] ?? { bg: card, text: muted, dot: '#94a3b8' }
+                  const clr = deptColor(emp.department)
                   const age = calcAge(emp.birthDate)
                   return (
                     <tr key={emp.id} style={{
@@ -353,14 +342,16 @@ export default function EmployeesPage() {
                       <td style={{ padding: '10px 14px', fontWeight: 500 }}>{emp.fullName}</td>
                       <td style={{ padding: '10px 14px', color: muted }}>{emp.position}</td>
                       <td style={{ padding: '10px 14px' }}>
-                        <span style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                          background: clr.bg, color: clr.text,
-                          padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 500
-                        }}>
-                          <span style={{ width: 6, height: 6, borderRadius: '50%', background: clr.dot, flexShrink: 0 }} />
-                          {DEPT_LABELS[emp.department] ?? emp.department}
-                        </span>
+                        {emp.department ? (
+                          <span style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 6,
+                            background: clr.bg, color: clr.text,
+                            padding: '3px 10px', borderRadius: 20, fontSize: 12, fontWeight: 500
+                          }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: clr.dot, flexShrink: 0 }} />
+                            {emp.department}
+                          </span>
+                        ) : <span style={{ color: muted }}>—</span>}
                       </td>
                       <td style={{ padding: '10px 14px', color: muted }}>
                         {age != null ? `${age} yosh` : '—'}
