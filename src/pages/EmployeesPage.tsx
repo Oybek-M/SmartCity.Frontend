@@ -94,7 +94,6 @@ export default function EmployeesPage() {
   const { data: orgs = [] } = useQuery<OrgLookup[]>({
     queryKey: ['org-lookup'],
     queryFn: () => api.get('/organizations/lookup').then(r => r.data),
-    enabled: isGlobalAdmin(),
   })
 
   const sectorOptions = Array.from(new Set(orgs.map(o => o.sector).filter((s): s is string => !!s))).sort()
@@ -152,6 +151,24 @@ export default function EmployeesPage() {
   }
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
   const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) }); setModal('create') }
+
+  const selectedOrgSector = orgs.find(o => o.id === form.orgId)?.sector
+  const isBrigadeSector = selectedOrgSector === 'Obodonlashtirish'
+  const [newLabelName, setNewLabelName] = useState('')
+
+  const { data: deptLabels = [] } = useQuery<{ id: number; name: string }[]>({
+    queryKey: ['department-labels', form.orgId],
+    queryFn: () => api.get(`/organizations/${form.orgId}/department-labels`).then(r => r.data),
+    enabled: (modal === 'create' || modal === 'edit') && isBrigadeSector && form.orgId > 0,
+  })
+  const addLabelMut = useMutation({
+    mutationFn: (name: string) => api.post(`/organizations/${form.orgId}/department-labels`, { name }).then(r => r.data),
+    onSuccess: (created: { id: number; name: string }) => {
+      qc.invalidateQueries({ queryKey: ['department-labels', form.orgId] })
+      setForm(p => ({ ...p, department: created.name }))
+      setNewLabelName('')
+    },
+  })
 
   const DEPT_COLOR_PALETTE = [
     { bg: dark ? '#1e1b4b' : '#ede9fe', text: dark ? '#a5b4fc' : '#4338ca', dot: '#6366f1' },
@@ -445,7 +462,32 @@ export default function EmployeesPage() {
                 <input value={form.position} onChange={e => setForm(p => ({ ...p, position: e.target.value }))} style={inp} />
               </div>
               <div><label style={lbl}>Bo'lim</label>
-                <input value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp} placeholder="masalan: Buxgalteriya" />
+                {isBrigadeSector ? (
+                  <>
+                    <select value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp}>
+                      <option value="">— tanlang —</option>
+                      {deptLabels.map(d => <option key={d.id} value={d.name}>{d.name}</option>)}
+                    </select>
+                    <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                      <input
+                        value={newLabelName}
+                        onChange={e => setNewLabelName(e.target.value)}
+                        placeholder="yangi nom, masalan 4-brigada"
+                        style={{ ...inp, fontSize: 12, padding: '5px 8px' }}
+                      />
+                      <button
+                        type="button"
+                        disabled={!newLabelName.trim() || addLabelMut.isPending}
+                        onClick={() => addLabelMut.mutate(newLabelName.trim())}
+                        style={{ padding: '5px 10px', borderRadius: 6, border: 'none', background: '#3b82f6', color: '#fff', fontSize: 12, cursor: 'pointer', whiteSpace: 'nowrap' }}
+                      >
+                        + Qo'shish
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <input value={form.department} onChange={e => setForm(p => ({ ...p, department: e.target.value }))} style={inp} placeholder="masalan: Buxgalteriya" />
+                )}
               </div>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
