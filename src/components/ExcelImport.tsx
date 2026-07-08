@@ -96,6 +96,7 @@ export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, orgId
     try {
       const fd = new FormData()
       fd.append('file', file)
+      if (orgId) fd.append('orgId', String(orgId))
       const { data } = await api.post<PreviewResult>(
         `/import/${moduleKey}/preview`, fd,
         { headers: { 'Content-Type': 'multipart/form-data' } }
@@ -141,7 +142,10 @@ export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, orgId
 
   async function downloadTemplate() {
     try {
-      const res = await api.get(`/import/${moduleKey}/template`, { responseType: 'blob' })
+      const res = await api.get(`/import/${moduleKey}/template`, {
+        params: orgId ? { orgId } : undefined,
+        responseType: 'blob',
+      })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
