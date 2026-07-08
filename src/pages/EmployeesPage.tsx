@@ -11,6 +11,7 @@ import { api, downloadXlsx } from '../lib/api'
 const EMPLOYEE_FIELD_LABELS: Record<string, string> = {
   fullname: 'F.I.Sh.', lavozim: 'Lavozim', bolim: "Bo'lim",
   tugilgan: "Tug'ilgan sana", manzil: 'Manzil', telefon: 'Telefon',
+  kocha: "Biriktirilgan ko'cha", masofa: 'Masofa (metr)',
 }
 
 interface Employee {
