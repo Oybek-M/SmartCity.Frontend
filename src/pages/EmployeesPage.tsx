@@ -14,6 +14,29 @@ const EMPLOYEE_FIELD_LABELS: Record<string, string> = {
   kocha: "Biriktirilgan ko'cha", masofa: 'Masofa (metr)',
 }
 
+// dd.mm.yyyy — O'zbekistonda odatiy sana formati (native <input type="date"> brauzer tiliga qarab o'zgarib turadi)
+function isoToDisplayDate(iso: string): string {
+  const [y, m, d] = iso.split('-')
+  if (!y || !m || !d) return ''
+  return `${d}.${m}.${y}`
+}
+function formatDateTyping(raw: string): string {
+  const digits = raw.replace(/\D/g, '').slice(0, 8)
+  const parts: string[] = []
+  if (digits.length > 0) parts.push(digits.slice(0, 2))
+  if (digits.length > 2) parts.push(digits.slice(2, 4))
+  if (digits.length > 4) parts.push(digits.slice(4, 8))
+  return parts.join('.')
+}
+function displayToIsoDate(display: string): string {
+  const digits = display.replace(/\D/g, '')
+  if (digits.length !== 8) return ''
+  const d = digits.slice(0, 2), m = digits.slice(2, 4), y = digits.slice(4, 8)
+  const dNum = Number(d), mNum = Number(m), yNum = Number(y)
+  if (dNum < 1 || dNum > 31 || mNum < 1 || mNum > 12 || yNum < 1900 || yNum > 2100) return ''
+  return `${y}-${m}-${d}`
+}
+
 interface Employee {
   id: number
   orgId: number
@@ -82,6 +105,9 @@ export default function EmployeesPage() {
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<Employee | null>(null)
   const [form, setForm]         = useState<EmpForm>(EMPFORM0)
+  const [birthDateText, setBirthDateText] = useState('')
+  const [modalSectorFilter, setModalSectorFilter] = useState('')
+  const [modalDistrictFilter, setModalDistrictFilter] = useState('')
   const [showImport, setShowImport] = useState(false)
   const importOrgId = isGlobalAdmin() ? orgFilter : (myOrgId ?? 0)
 
@@ -99,6 +125,11 @@ export default function EmployeesPage() {
   const sectorOptions = Array.from(new Set(orgs.map(o => o.sector).filter((s): s is string => !!s))).sort()
   const districtOptions = Array.from(new Set(
     orgs.filter(o => !sectorFilter || o.sector === sectorFilter)
+      .map(o => o.district)
+      .filter((d): d is string => !!d)
+  )).sort()
+  const modalDistrictOptions = Array.from(new Set(
+    orgs.filter(o => !modalSectorFilter || o.sector === modalSectorFilter)
       .map(o => o.district)
       .filter((d): d is string => !!d)
   )).sort()
@@ -146,11 +177,22 @@ export default function EmployeesPage() {
   const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/employees/${id}`), onSuccess: () => { invalidateEmps(); setModal(null) } })
   const openEdit = (emp: Employee) => {
     setEditItem(emp)
-    setForm({ orgId: emp.orgId, fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: emp.birthDate ? emp.birthDate.split('T')[0] : '', address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
+    const iso = emp.birthDate ? emp.birthDate.split('T')[0] : ''
+    setForm({ orgId: emp.orgId, fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: iso, address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
+    setBirthDateText(isoToDisplayDate(iso))
+    const empOrg = orgs.find(o => o.id === emp.orgId)
+    setModalSectorFilter(empOrg?.sector ?? '')
+    setModalDistrictFilter(empOrg?.district ?? '')
     setModal('edit')
   }
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
-  const openCreate = () => { setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) }); setModal('create') }
+  const openCreate = () => {
+    setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) })
+    setBirthDateText('')
+    setModalSectorFilter(sectorFilter)
+    setModalDistrictFilter(districtFilter)
+    setModal('create')
+  }
 
   const selectedOrgSector = orgs.find(o => o.id === form.orgId)?.sector
   const isBrigadeSector = selectedOrgSector === 'Obodonlashtirish'
@@ -447,12 +489,45 @@ export default function EmployeesPage() {
               </div>
             )}
             {isGlobalAdmin() && !lockedOrgId && (
-              <div><label style={lbl}>Tashkilot *</label>
-                <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
-                  <option value={0}>— tanlang —</option>
-                  {orgs.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-                </select>
-              </div>
+              <>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                  <div><label style={lbl}>Tashkilot turi</label>
+                    <select
+                      value={modalSectorFilter}
+                      onChange={e => {
+                        setModalSectorFilter(e.target.value)
+                        setModalDistrictFilter('')
+                        setForm(p => ({ ...p, orgId: 0 }))
+                      }}
+                      style={inp}
+                    >
+                      <option value=''>— barchasi —</option>
+                      {sectorOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                  </div>
+                  <div><label style={lbl}>Hudud</label>
+                    <select
+                      value={modalDistrictFilter}
+                      onChange={e => { setModalDistrictFilter(e.target.value); setForm(p => ({ ...p, orgId: 0 })) }}
+                      style={inp}
+                    >
+                      <option value=''>— barchasi —</option>
+                      {modalDistrictOptions.map(d => <option key={d} value={d}>{d}</option>)}
+                    </select>
+                  </div>
+                </div>
+                <div><label style={lbl}>Tashkilot *</label>
+                  <select value={form.orgId} onChange={e => setForm(p => ({ ...p, orgId: Number(e.target.value) }))} style={inp}>
+                    <option value={0}>— tanlang —</option>
+                    {orgs.filter(o =>
+                      (!modalSectorFilter || o.sector === modalSectorFilter) &&
+                      (!modalDistrictFilter || o.district === modalDistrictFilter)
+                    ).map(o => (
+                      <option key={o.id} value={o.id}>{o.district ? `${o.name} — ${o.district}` : o.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </>
             )}
             <div><label style={lbl}>F.I.Sh. *</label>
               <input value={form.fullName} onChange={e => setForm(p => ({ ...p, fullName: e.target.value }))} style={inp} />
@@ -492,7 +567,19 @@ export default function EmployeesPage() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
               <div><label style={lbl}>Tug'ilgan sana</label>
-                <input type="date" value={form.birthDate} onChange={e => setForm(p => ({ ...p, birthDate: e.target.value }))} style={inp} />
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="dd.mm.yyyy"
+                  maxLength={10}
+                  value={birthDateText}
+                  onChange={e => {
+                    const formatted = formatDateTyping(e.target.value)
+                    setBirthDateText(formatted)
+                    setForm(p => ({ ...p, birthDate: displayToIsoDate(formatted) }))
+                  }}
+                  style={inp}
+                />
               </div>
               <div><label style={lbl}>Telefon</label>
                 <input value={form.phoneNumber} onChange={e => setForm(p => ({ ...p, phoneNumber: e.target.value }))} style={inp} placeholder="+998..." />

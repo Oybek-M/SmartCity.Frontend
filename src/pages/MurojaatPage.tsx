@@ -512,7 +512,7 @@ function DetailModal({ m, onClose }: { m: Murojaat; onClose: () => void }) {
         )}
 
         {/* ── Yopish (ko'rish uchun) ── */}
-        {(!canEdit || isResolved) && !sent && (
+        {!canEdit && !sent && (
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <button onClick={onClose}
               style={{ padding: '8px 20px', borderRadius: 10, border: '1px solid #e2e8f0', background: '#fff', fontSize: 13, cursor: 'pointer' }}>
