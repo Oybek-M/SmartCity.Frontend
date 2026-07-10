@@ -41,7 +41,7 @@ interface Vehicle {
   manufactureYear?: number; isWorking: boolean
   plateNumber?: string; notes?: string
 }
-interface OrgLookup { id: number; name: string }
+interface OrgLookup { id: number; name: string; district?: string | null; sector?: string }
 
 // ── Color configs (backend status keys) ──────────────────────────────────────
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
@@ -89,11 +89,13 @@ type VehForm = { orgId: number; category: string; name: string; model: string; m
 const VEHFORM0: VehForm = { orgId: 0, category: 'I-Avtotransport', name: '', model: '', manufactureYear: '', isWorking: 'true', plateNumber: '', notes: '' }
 
 // ── Shared: tashkilot ro'yxati (global admin uchun tanlash, org-scoped user uchun avtomatik) ──
+// Faqat Obodonlashtirish sektoridagi tashkilotlar — bu sahifa shu modulga tegishli bo'lgani uchun.
 function useOrgLookup(enabled: boolean) {
   return useQuery<OrgLookup[]>({
     queryKey: ['org-lookup'],
     queryFn: () => api.get('/organizations/lookup').then(r => r.data),
     enabled,
+    select: (data: OrgLookup[]) => data.filter(o => o.sector === 'Obodonlashtirish'),
   })
 }
 
