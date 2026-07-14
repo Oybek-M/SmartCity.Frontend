@@ -530,7 +530,7 @@ export default function SensorsPage() {
               <>
                 <SField label="Seriya raqami *" value={form.serialNumber} onChange={f('serialNumber')} placeholder="SN-001" />
                 <SField label="Dastur versiyasi" value={form.firmwareVer} onChange={f('firmwareVer')} placeholder="2.0.0" />
-                <SField label="NVS Secret (ESP32 uchun)" value={form.nvsSecret} onChange={f('nvsSecret')} placeholder="REDACTED_DEVICE_SECRET" />
+                <SField label="NVS Secret (ESP32 uchun)" value={form.nvsSecret} onChange={f('nvsSecret')} placeholder="qurilma sirini kiriting" />
               </>
             )}
             <SField label="Joylashuv tavsifi" value={form.locationDesc} onChange={f('locationDesc')} placeholder="Devor, janub tomoni" />
