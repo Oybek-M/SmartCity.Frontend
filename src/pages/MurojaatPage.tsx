@@ -43,7 +43,7 @@ interface MurojaatStats {
   koribChiqilmoqda: number
   halQilindi: number
   radEtildi: number
-  byKategoriya: Record<string, number>
+  byTashkilot: Record<string, number>
 }
 
 interface PagedResult<T> {
@@ -525,6 +525,7 @@ export default function MurojaatPage() {
   const [page, setPage]               = useState(1)
   const [holatFilter, setHolatFilter] = useState('')
   const [katFilter, setKatFilter]     = useState('')
+  const [tashkilotFilter, setTashkilotFilter] = useState('')
   const [search, setSearch]           = useState('')
   const [selected, setSelected]       = useState<Murojaat | null>(null)
   const [creating, setCreating]       = useState(false)
@@ -535,9 +536,10 @@ export default function MurojaatPage() {
     try {
       const res = await api.get('/murojaatlar/export/excel', {
         params: {
-          holat:      holatFilter || undefined,
-          kategoriya: katFilter   || undefined,
-          search:     search      || undefined,
+          holat:      holatFilter      || undefined,
+          kategoriya: katFilter        || undefined,
+          tashkilot:  tashkilotFilter  || undefined,
+          search:     search           || undefined,
         },
         responseType: 'blob',
       })
@@ -573,10 +575,11 @@ export default function MurojaatPage() {
   })
 
   const { data, isLoading, refetch } = useQuery<PagedResult<Murojaat>>({
-    queryKey: ['murojaatlar', page, holatFilter, katFilter, search],
+    queryKey: ['murojaatlar', page, holatFilter, katFilter, tashkilotFilter, search],
     queryFn: () => api.get('/murojaatlar', {
       params: { page, pageSize: 15, holat: holatFilter || undefined,
-                kategoriya: katFilter || undefined, search: search || undefined }
+                kategoriya: katFilter || undefined, tashkilot: tashkilotFilter || undefined,
+                search: search || undefined }
     }).then(r => r.data),
     refetchInterval: 15_000,
   })
@@ -696,29 +699,29 @@ export default function MurojaatPage() {
           )}
         </div>
 
-        {/* ── Right: Kategoriya stats ────────────────────────────────────── */}
+        {/* ── Right: Tashkilot stats ────────────────────────────────────── */}
         <div className="w-56 flex-shrink-0 flex flex-col gap-3">
           <div className={`backdrop-blur-md border rounded-2xl p-4 shadow-sm ${card}`}>
             <div className="flex items-center gap-2 mb-3">
               <BarChart3 size={14} className="text-slate-500" />
-              <span className="text-xs font-semibold text-slate-600">Kategoriya bo'yicha</span>
+              <span className="text-xs font-semibold text-slate-600">Tashkilot bo'yicha</span>
             </div>
-            {stats && Object.entries(stats.byKategoriya).length > 0 ? (
+            {stats && Object.entries(stats.byTashkilot).length > 0 ? (
               <div className="flex flex-col gap-2">
-                {Object.entries(stats.byKategoriya)
+                {Object.entries(stats.byTashkilot)
                   .sort((a, b) => b[1] - a[1])
-                  .map(([kat, count]) => (
-                    <button key={kat}
-                      onClick={() => setKatFilter(katFilter === kat ? '' : kat)}
+                  .map(([org, count]) => (
+                    <button key={org}
+                      onClick={() => setTashkilotFilter(tashkilotFilter === org ? '' : org)}
                       className="flex items-center gap-2 text-xs hover:opacity-80 transition-opacity">
                       <div className="flex-1 bg-slate-100 rounded-full h-5 overflow-hidden">
                         <div className="h-full rounded-full transition-all"
                           style={{
                             width: `${Math.round(count / (stats.total || 1) * 100)}%`,
-                            background: katFilter === kat ? '#1e3a5f' : '#93c5fd'
+                            background: tashkilotFilter === org ? '#1e3a5f' : '#93c5fd'
                           }} />
                       </div>
-                      <span className="text-slate-600 w-16 truncate text-right">{kat}</span>
+                      <span className="text-slate-600 w-16 truncate text-right" title={org}>{org}</span>
                       <span className="font-bold text-slate-800 w-6 text-right">{count}</span>
                     </button>
                   ))}
