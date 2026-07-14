@@ -239,22 +239,13 @@ function CreateModal({ onClose }: { onClose: () => void }) {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-xs font-semibold text-slate-600 mb-1 block">Kategoriya</label>
-            <select value={form.kategoriya} onChange={e => set('kategoriya', e.target.value)}
-              className={inputCls} style={borderStyle}>
-              {KATEGORIYALAR.map(k => <option key={k}>{k}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
-              <Calendar size={11} /> Deadline
-            </label>
-            <input type="datetime-local" value={form.deadline}
-              onChange={e => set('deadline', e.target.value)}
-              className={inputCls} style={borderStyle} />
-          </div>
+        <div>
+          <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
+            <Calendar size={11} /> Deadline
+          </label>
+          <input type="datetime-local" value={form.deadline}
+            onChange={e => set('deadline', e.target.value)}
+            className={inputCls} style={borderStyle} />
         </div>
 
         <div>
