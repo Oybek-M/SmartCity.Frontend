@@ -103,7 +103,6 @@ export default function ExcelImport({ moduleKey, moduleLabel, fieldLabels, orgId
       )
       setPreview(data)
       setMapping(data.mappedTo)
-      if (data.detectedScript === 'cyrillic') setScript('cyrillic')
       setStage('preview')
     } catch (e: unknown) {
       const err = e as { response?: { data?: string } }
