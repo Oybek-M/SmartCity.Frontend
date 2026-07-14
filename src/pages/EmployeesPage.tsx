@@ -105,6 +105,7 @@ export default function EmployeesPage() {
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<Employee | null>(null)
   const [form, setForm]         = useState<EmpForm>(EMPFORM0)
+  const [saveError, setSaveError] = useState('')
   const [birthDateText, setBirthDateText] = useState('')
   const [modalSectorFilter, setModalSectorFilter] = useState('')
   const [modalDistrictFilter, setModalDistrictFilter] = useState('')
@@ -172,10 +173,15 @@ export default function EmployeesPage() {
     qc.invalidateQueries({ queryKey: ['employees'] })
     qc.invalidateQueries({ queryKey: ['employees-stats'] })
   }
-  const createMut = useMutation({ mutationFn: (d: EmpForm) => api.post('/employees', d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) } })
-  const editMut   = useMutation({ mutationFn: (d: Employee) => api.put(`/employees/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) } })
+  const onSaveError = (err: unknown) => {
+    const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
+    setSaveError(msg || 'Saqlashda xatolik yuz berdi')
+  }
+  const createMut = useMutation({ mutationFn: (d: EmpForm) => api.post('/employees', d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) }, onError: onSaveError })
+  const editMut   = useMutation({ mutationFn: (d: Employee) => api.put(`/employees/${d.id}`, d).then(r => r.data), onSuccess: () => { invalidateEmps(); setModal(null) }, onError: onSaveError })
   const deleteMut = useMutation({ mutationFn: (id: number) => api.delete(`/employees/${id}`), onSuccess: () => { invalidateEmps(); setModal(null) } })
   const openEdit = (emp: Employee) => {
+    setSaveError('')
     setEditItem(emp)
     const iso = emp.birthDate ? emp.birthDate.split('T')[0] : ''
     setForm({ orgId: emp.orgId, fullName: emp.fullName, position: emp.position, department: emp.department, birthDate: iso, address: emp.address ?? '', phoneNumber: emp.phoneNumber ?? '' })
@@ -187,6 +193,7 @@ export default function EmployeesPage() {
   }
   const openDelete = (emp: Employee) => { setEditItem(emp); setModal('delete') }
   const openCreate = () => {
+    setSaveError('')
     setForm({ ...EMPFORM0, orgId: isGlobalAdmin() ? orgFilter : (myOrgId ?? 0) })
     setBirthDateText('')
     setModalSectorFilter(sectorFilter)
@@ -588,9 +595,15 @@ export default function EmployeesPage() {
             <div><label style={lbl}>Manzil</label>
               <input value={form.address} onChange={e => setForm(p => ({ ...p, address: e.target.value }))} style={inp} />
             </div>
+            {saveError && (
+              <div style={{ padding: '8px 12px', borderRadius: 6, background: dark ? '#450a0a' : '#fef2f2', color: dark ? '#fca5a5' : '#b91c1c', fontSize: 13 }}>
+                {saveError}
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: `1px solid ${dark ? '#334155' : '#e2e8f0'}`, background: 'none', color: dark ? '#94a3b8' : '#64748b', cursor: 'pointer', fontSize: 13 }}>Bekor</button>
               <button disabled={createMut.isPending || editMut.isPending || !form.orgId || !form.fullName || !form.position} onClick={() => {
+                setSaveError('')
                 const d = { ...form, birthDate: form.birthDate || null }
                 if (modal === 'create') createMut.mutate(d)
                 else if (editItem) editMut.mutate({ ...editItem, ...d } as Employee)

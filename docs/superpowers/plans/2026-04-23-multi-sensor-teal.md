@@ -697,7 +697,7 @@ curl -X POST http://localhost:5000/api/sensors/data \
   -d '{"token":"<valid_token>","type":"Gas","gasLevel":412.0}'
 
 # device-token
-curl "http://localhost:5000/api/sensors/device-token?serial=ESP32-TEST001&secret=REDACTED_DEVICE_SECRET"
+curl "http://localhost:5000/api/sensors/device-token?serial=ESP32-TEST001&secret=CHANGE_ME_DEVICE_SECRET"
 ```
 Expected: `{"status":"ok","message":"Ma'lumot qabul qilindi",...}` va token endpointdan `{"token":"...","sensorType":"DHT22"}` yoki `null`
 
@@ -770,7 +770,7 @@ Adafruit_SSD1306 display(OLED_WIDTH, OLED_HEIGHT, &Wire, OLED_RESET);
 const char* WIFI_SSID       = "206";
 const char* WIFI_PASSWORD   = "11223344";
 const char* SERVER_BASE_URL = "http://student.b26.uz";
-const char* SENSOR_SECRET   = "REDACTED_DEVICE_SECRET";
+const char* SENSOR_SECRET   = "CHANGE_ME_DEVICE_SECRET";
 
 // GPIO pinlar — IoT mutaxassisi bilan kelishilgandan keyin o'zgartirish
 #define PIN_DHT22        4
@@ -1491,7 +1491,7 @@ cd backend/SmartCity.Api
 dotnet run
 ```
 Swagger/Postman orqali:
-- `GET /api/sensors/device-token?serial=TEST001&secret=REDACTED_DEVICE_SECRET` → `{"token":"...","sensorType":null}`
+- `GET /api/sensors/device-token?serial=TEST001&secret=CHANGE_ME_DEVICE_SECRET` → `{"token":"...","sensorType":null}`
 - Admin paneldan sensor tipini `Gas` ga o'rnatish
 - Qayta `GET /device-token` → `{"token":"...","sensorType":"Gas"}`
 
