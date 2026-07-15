@@ -596,6 +596,7 @@ export default function MurojaatPage() {
   const [holatFilter, setHolatFilter] = useState('')
   const [katFilter, setKatFilter]     = useState('')
   const [tashkilotFilter, setTashkilotFilter] = useState('')
+  const [overdueFilter, setOverdueFilter] = useState(false)
   const [search, setSearch]           = useState('')
   const [selected, setSelected]       = useState<Murojaat | null>(null)
   const [creating, setCreating]       = useState(false)
@@ -609,6 +610,7 @@ export default function MurojaatPage() {
           holat:      holatFilter      || undefined,
           kategoriya: katFilter        || undefined,
           tashkilot:  tashkilotFilter  || undefined,
+          overdue:    overdueFilter    || undefined,
           search:     search           || undefined,
         },
         responseType: 'blob',
@@ -645,10 +647,11 @@ export default function MurojaatPage() {
   })
 
   const { data, isLoading, refetch } = useQuery<PagedResult<Murojaat>>({
-    queryKey: ['murojaatlar', page, holatFilter, katFilter, tashkilotFilter, search],
+    queryKey: ['murojaatlar', page, holatFilter, katFilter, tashkilotFilter, overdueFilter, search],
     queryFn: () => api.get('/murojaatlar', {
       params: { page, pageSize: 15, holat: holatFilter || undefined,
                 kategoriya: katFilter || undefined, tashkilot: tashkilotFilter || undefined,
+                overdue: overdueFilter || undefined,
                 search: search || undefined }
     }).then(r => r.data),
     refetchInterval: 15_000,
@@ -717,6 +720,9 @@ export default function MurojaatPage() {
           <StatCard label="Rad etildi" value={stats?.radEtildi ?? 0}
             color="#dc2626" icon={<XCircle size={16} />}
             onClick={() => setHolatFilter('Rad etildi')} active={holatFilter === 'Rad etildi'} />
+          <StatCard label="Muddati o'tgan" value={stats?.muddatiOtgan ?? 0}
+            color="#b91c1c" icon={<AlertCircle size={16} />}
+            onClick={() => { setOverdueFilter(!overdueFilter); setPage(1) }} active={overdueFilter} />
         </div>
       )}
 
