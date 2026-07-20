@@ -51,6 +51,7 @@ export interface Organization {
   responsible: string | null
   latitude: number | null
   longitude: number | null
+  telegramChatId: number | null
   isActive: boolean
   isDeleted?: boolean
   createdDate?: string

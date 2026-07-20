@@ -226,9 +226,14 @@ export default function OrganizationsPage() {
                     {o.district && <p className="text-xs text-blue-600 dark:text-blue-400 truncate">{o.district}</p>}
                     {o.fullName && <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{o.fullName}</p>}
                   </div>
-                  <span className={`text-xs px-2 py-0.5 rounded-full flex-shrink-0 ${o.isActive ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400'}`}>
-                    {o.isActive ? 'Aktiv' : 'Nofaol'}
-                  </span>
+                  <div className="flex gap-1.5 flex-shrink-0">
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${o.isActive ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400'}`}>
+                      {o.isActive ? 'Aktiv' : 'Nofaol'}
+                    </span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full ${o.telegramChatId ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400' : 'bg-gray-100 dark:bg-slate-700 text-gray-500 dark:text-slate-400'}`}>
+                      {o.telegramChatId ? '🟢 TG bog\'langan' : '⚪ TG bog\'lanmagan'}
+                    </span>
+                  </div>
                 </div>
                 {o.address && <p className="text-xs text-slate-500 dark:text-slate-400 mb-3 truncate">📍 {o.address}</p>}
                 <div className="flex gap-4 text-xs text-slate-500 dark:text-slate-400">
