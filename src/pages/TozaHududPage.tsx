@@ -1,14 +1,48 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Trash2, Bot, Camera, Users, AlertTriangle,
   CheckCircle2, Clock, Filter, Mic, BarChart2, ChevronRight, MapPin,
   Truck, Wifi, WifiOff, CalendarDays, User, Phone, Route, PlayCircle,
-  Flame, Wind, Eye, EyeOff, Activity,
+  Flame, Wind, Eye, EyeOff, Activity, Plus, Pencil, X, Info,
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
+import { useAuthStore } from '../store/auth'
 import ModuleMap from '../components/ModuleMap'
+import Modal from '../components/Modal'
+import { api } from '../lib/api'
 import { useWialon } from '../hooks/useWialon'
 import type { WialonVehicle } from '../types/wialon'
+
+// ── Vehicle Assignment (real, backend-backed) ──────────────────────────────────
+interface VehicleAssignmentDto {
+  id: number
+  wialonVehicleId: number
+  vehicleName: string
+  mfyId: number
+  mfyNomi: string
+  mfyTuman: string
+  kun: number
+  boshlanish: string
+  tugash: string
+  izoh?: string | null
+}
+
+interface AssignForm {
+  wialonVehicleId: number
+  vehicleName: string
+  mfyId: number
+  kun: number
+  boshlanish: string
+  tugash: string
+  izoh: string
+}
+
+const ASSIGN_FORM0 = (): AssignForm => ({
+  wialonVehicleId: 0, vehicleName: '', mfyId: 0, kun: 0, boshlanish: '', tugash: '', izoh: '',
+})
+
+interface MfyItem { id: number; name: string; district: string }
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const ZONES = [
@@ -37,82 +71,7 @@ const AI_QA = [
   { q: 'Bugungi natija?', a: "96 zona dan 81 tasi tozalangan (84%). Ertaga 06:00 da 3 zonaga qo'shimcha mashina jo'natiladi." },
 ]
 
-// ── Jadval ma'lumotlari ───────────────────────────────────────────────────────
-const TRUCKS = [
-  { id: 1, nom: 'TK-01', haydovchi: 'Karimov A.', tel: '+998 90 123 45 67', tur: 'Yig\'uvchi',  holat: 'faol' },
-  { id: 2, nom: 'TK-02', haydovchi: 'Rahimov B.', tel: '+998 90 234 56 78', tur: 'Yuvuvchi',   holat: 'faol' },
-  { id: 3, nom: 'TK-03', haydovchi: "Usmonov G'.", tel: '+998 90 345 67 89', tur: 'Yig\'uvchi', holat: 'faol' },
-  { id: 4, nom: 'TK-04', haydovchi: 'Toshmatov S.',tel: '+998 90 456 78 90', tur: 'Kompressor', holat: "ta'mirda" },
-  { id: 5, nom: 'TK-05', haydovchi: 'Xolmatov J.', tel: '+998 90 567 89 01', tur: 'Yig\'uvchi', holat: 'faol' },
-  { id: 6, nom: 'TK-06', haydovchi: 'Mirzayev O.', tel: '+998 90 678 90 12', tur: 'Yuvuvchi',   holat: 'standby' },
-]
-
 const WEEK_DAYS_FULL = ['Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh', 'Ya']
-
-type ScheduleHolat = 'bajarildi' | 'jarayonda' | 'rejalashtirildi' | 'kechikdi' | 'bekor'
-
-interface ScheduleEntry {
-  id: number
-  mashinaId: number
-  zona: string
-  kun: number  // 0=Du ... 6=Ya
-  boshlanish: string
-  tugash: string
-  holat: ScheduleHolat
-  masofa: string
-  izoh?: string
-}
-
-const SCHEDULE: ScheduleEntry[] = [
-  // TK-01
-  { id: 1,  mashinaId: 1, zona: "Navro'z MFY",       kun: 0, boshlanish: '05:30', tugash: '07:30', holat: 'bajarildi',      masofa: '8.2 km' },
-  { id: 2,  mashinaId: 1, zona: 'Bahor MFY',          kun: 0, boshlanish: '07:45', tugash: '09:00', holat: 'bajarildi',      masofa: '4.1 km' },
-  { id: 3,  mashinaId: 1, zona: 'Mustaqillik tumani', kun: 1, boshlanish: '05:30', tugash: '08:00', holat: 'rejalashtirildi', masofa: '12.3 km' },
-  { id: 4,  mashinaId: 1, zona: "Navro'z MFY",       kun: 2, boshlanish: '05:30', tugash: '07:30', holat: 'rejalashtirildi', masofa: '8.2 km' },
-  { id: 5,  mashinaId: 1, zona: 'Bobur tumani',       kun: 3, boshlanish: '06:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
-  { id: 6,  mashinaId: 1, zona: 'Bahor MFY',          kun: 4, boshlanish: '05:30', tugash: '07:30', holat: 'rejalashtirildi', masofa: '4.1 km' },
-  { id: 7,  mashinaId: 1, zona: "Navro'z MFY",       kun: 5, boshlanish: '07:00', tugash: '09:00', holat: 'rejalashtirildi', masofa: '8.2 km' },
-  // TK-02
-  { id: 8,  mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 0, boshlanish: '06:00', tugash: '07:30', holat: 'bajarildi',      masofa: '6.4 km' },
-  { id: 9,  mashinaId: 2, zona: "Temiryo'l tumani",  kun: 0, boshlanish: '07:45', tugash: '09:30', holat: 'jarayonda',      masofa: '9.7 km', izoh: 'Kechikmoqda 15 daqiqa' },
-  { id: 10, mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 1, boshlanish: '06:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '6.4 km' },
-  { id: 11, mashinaId: 2, zona: "Temiryo'l tumani",  kun: 2, boshlanish: '06:00', tugash: '08:00', holat: 'rejalashtirildi', masofa: '9.7 km' },
-  { id: 12, mashinaId: 2, zona: 'Mustaqillik tumani',kun: 3, boshlanish: '06:30', tugash: '09:00', holat: 'rejalashtirildi', masofa: '12.3 km' },
-  { id: 13, mashinaId: 2, zona: 'Yoshlik mahallasi', kun: 5, boshlanish: '08:00', tugash: '10:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
-  // TK-03
-  { id: 14, mashinaId: 3, zona: 'Bobur tumani',       kun: 0, boshlanish: '05:00', tugash: '07:30', holat: 'bajarildi',      masofa: '14.5 km' },
-  { id: 15, mashinaId: 3, zona: 'Mustaqillik tumani', kun: 0, boshlanish: '07:45', tugash: '09:15', holat: 'kechikdi',        masofa: '12.3 km', izoh: 'Mashina nozik — 2 soat kechikish' },
-  { id: 16, mashinaId: 3, zona: 'Bobur tumani',        kun: 2, boshlanish: '05:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
-  { id: 17, mashinaId: 3, zona: "Navro'z MFY",        kun: 4, boshlanish: '05:30', tugash: '07:00', holat: 'rejalashtirildi', masofa: '8.2 km' },
-  { id: 18, mashinaId: 3, zona: 'Bahor MFY',           kun: 6, boshlanish: '08:00', tugash: '10:00', holat: 'rejalashtirildi', masofa: '4.1 km' },
-  // TK-04 (ta'mirda)
-  { id: 19, mashinaId: 4, zona: '—',                   kun: 0, boshlanish: '—',     tugash: '—',     holat: 'bekor',           masofa: '0 km', izoh: "Ta'mirlash ishlari" },
-  { id: 20, mashinaId: 4, zona: '—',                   kun: 1, boshlanish: '—',     tugash: '—',     holat: 'bekor',           masofa: '0 km', izoh: "Ta'mirlash ishlari" },
-  // TK-05
-  { id: 21, mashinaId: 5, zona: 'Bahor MFY',           kun: 0, boshlanish: '06:30', tugash: '08:00', holat: 'bajarildi',       masofa: '4.1 km' },
-  { id: 22, mashinaId: 5, zona: "Temiryo'l tumani",    kun: 0, boshlanish: '08:15', tugash: '10:00', holat: 'jarayonda',       masofa: '9.7 km' },
-  { id: 23, mashinaId: 5, zona: 'Bobur tumani',         kun: 1, boshlanish: '05:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '14.5 km' },
-  { id: 24, mashinaId: 5, zona: 'Yoshlik mahallasi',   kun: 3, boshlanish: '06:00', tugash: '08:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
-  { id: 25, mashinaId: 5, zona: 'Bahor MFY',           kun: 5, boshlanish: '07:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '4.1 km' },
-  // TK-06
-  { id: 26, mashinaId: 6, zona: 'Mustaqillik tumani',  kun: 2, boshlanish: '06:00', tugash: '08:30', holat: 'rejalashtirildi', masofa: '12.3 km' },
-  { id: 27, mashinaId: 6, zona: "Navro'z MFY",         kun: 4, boshlanish: '06:00', tugash: '07:30', holat: 'rejalashtirildi', masofa: '8.2 km' },
-  { id: 28, mashinaId: 6, zona: 'Yoshlik mahallasi',   kun: 6, boshlanish: '07:00', tugash: '09:00', holat: 'rejalashtirildi', masofa: '6.4 km' },
-]
-
-const JADVAL_HOLAT: Record<ScheduleHolat, { label: string; bg: string; text: string; dot: string }> = {
-  bajarildi:      { label: 'Bajarildi',        bg: '#dcfce7', text: '#15803d', dot: '#22c55e' },
-  jarayonda:      { label: 'Jarayonda',         bg: '#dbeafe', text: '#1d4ed8', dot: '#3b82f6' },
-  rejalashtirildi:{ label: 'Rejalashtirildi',  bg: '#f1f5f9', text: '#475569', dot: '#94a3b8' },
-  kechikdi:       { label: 'Kechikdi',          bg: '#fef2f2', text: '#b91c1c', dot: '#ef4444' },
-  bekor:          { label: 'Bekor',             bg: '#fafafa', text: '#6b7280', dot: '#d1d5db' },
-}
-
-const TRUCK_HOLAT_CFG: Record<string, { color: string; label: string }> = {
-  faol:     { color: '#22c55e', label: 'Faol' },
-  "ta'mirda": { color: '#ef4444', label: "Ta'mirda" },
-  standby:  { color: '#f59e0b', label: 'Standby' },
-}
 
 const HOLAT_CLR: Record<string, { dot: string; bg: string; text: string }> = {
   tozalangan:   { dot: '#22c55e', bg: '#f0fdf4', text: 'Tozalangan'   },
@@ -333,7 +292,7 @@ export default function TozaHududPage() {
 
       {/* ── Body — tab conditional rendering ── */}
       {activeTab === 'jadval' ? (
-        <JadvalTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
+        <JadvalTab vehicles={vehicles} dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
       ) : activeTab === 'kamera' ? (
         <KameraGazTab dark={dark} card={card} txt={txt} sub={sub} divider={divider} />
       ) : activeTab === 'zones' ? (
@@ -735,44 +694,86 @@ export default function TozaHududPage() {
   )
 }
 
-// ── JadvalTab ─────────────────────────────────────────────────────────────────
+// ── JadvalTab — real Wialon mashinalar + real mashina→mahalla tayinlash ───────
 function JadvalTab({
-  dark, card, txt, sub, divider,
+  vehicles, dark, card, txt, sub, divider,
 }: {
-  dark: boolean; card: string; txt: string; sub: string; divider: string
+  vehicles: WialonVehicle[]; dark: boolean; card: string; txt: string; sub: string; divider: string
 }) {
-  const [selectedMashina, setSelectedMashina] = useState<number | null>(null)
-  const [selectedKun, setSelectedKun]         = useState<number>(0) // 0=Du
+  const { isAdminUp } = useAuthStore()
+  const isAdmin = isAdminUp()
+  const qc = useQueryClient()
 
-  const mashinaSchedule = (mashinaId: number, kun: number) =>
-    SCHEDULE.filter(s => s.mashinaId === mashinaId && s.kun === kun)
+  const [selectedVehicleId, setSelectedVehicleId] = useState<number | null>(null)
+  const [selectedKun, setSelectedKun]             = useState<number>(0) // 0=Du
 
-  const todayAll = SCHEDULE.filter(s => s.kun === selectedKun)
+  type ModalT = 'create' | 'edit' | 'delete' | null
+  const [modal, setModal]       = useState<ModalT>(null)
+  const [editItem, setEditItem] = useState<VehicleAssignmentDto | null>(null)
+  const [form, setForm]         = useState<AssignForm>(ASSIGN_FORM0())
 
-  const selectedTruck = TRUCKS.find(t => t.id === selectedMashina) ?? null
-  const selectedTruckSchedule = selectedMashina !== null
-    ? SCHEDULE.filter(s => s.mashinaId === selectedMashina)
+  const { data: assignments = [], isLoading } = useQuery<VehicleAssignmentDto[]>({
+    queryKey: ['vehicle-assignments'],
+    queryFn: () => api.get('/vehicle-assignments').then(r => r.data),
+  })
+
+  const { data: mfylar = [] } = useQuery<MfyItem[]>({
+    queryKey: ['mfylar'],
+    queryFn: () => api.get('/murojaatlar/mfylar').then(r => r.data),
+  })
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['vehicle-assignments'] })
+
+  const createMut = useMutation({
+    mutationFn: (d: AssignForm) => api.post('/vehicle-assignments', d),
+    onSuccess: () => { invalidate(); setModal(null) },
+  })
+  const editMut = useMutation({
+    mutationFn: (d: AssignForm & { id: number }) => api.put(`/vehicle-assignments/${d.id}`, d),
+    onSuccess: () => { invalidate(); setModal(null) },
+  })
+  const deleteMut = useMutation({
+    mutationFn: (id: number) => api.delete(`/vehicle-assignments/${id}`),
+    onSuccess: () => { invalidate(); setModal(null) },
+  })
+
+  const scheduleFor = (vehicleId: number, kun: number) =>
+    assignments.filter(a => a.wialonVehicleId === vehicleId && a.kun === kun)
+
+  const selectedVehicle = vehicles.find(v => v.id === selectedVehicleId) ?? null
+  const selectedVehicleSchedule = selectedVehicleId !== null
+    ? assignments.filter(a => a.wialonVehicleId === selectedVehicleId)
     : []
 
-  const todayStats = {
-    bajarildi: todayAll.filter(s => s.holat === 'bajarildi').length,
-    jarayonda: todayAll.filter(s => s.holat === 'jarayonda').length,
-    kechikdi:  todayAll.filter(s => s.holat === 'kechikdi').length,
-    jami:      todayAll.filter(s => s.holat !== 'bekor').length,
+  const openCreate = (vehicleId?: number) => {
+    const v = vehicles.find(x => x.id === (vehicleId ?? selectedVehicleId))
+    setForm({ ...ASSIGN_FORM0(), wialonVehicleId: v?.id ?? 0, vehicleName: v?.name ?? '', kun: selectedKun })
+    setEditItem(null)
+    setModal('create')
   }
+
+  const openEdit = (a: VehicleAssignmentDto) => {
+    setEditItem(a)
+    setForm({ wialonVehicleId: a.wialonVehicleId, vehicleName: a.vehicleName, mfyId: a.mfyId, kun: a.kun, boshlanish: a.boshlanish, tugash: a.tugash, izoh: a.izoh ?? '' })
+    setModal('edit')
+  }
+
+  const inputCls   = "w-full border rounded-lg px-2.5 py-1.5 text-xs focus:outline-none"
+  const inputStyle = { background: dark ? 'rgba(15,23,42,0.6)' : '#fff', borderColor: dark ? 'rgba(255,255,255,0.12)' : '#e2e8f0', color: dark ? '#e2e8f0' : '#1e293b' }
+  const colCount   = isAdmin ? 6 : 5
 
   return (
     <div className="flex flex-1 gap-3 px-4 pb-4 min-h-0 overflow-auto">
 
-      {/* ═══ LEFT: Mashinalar ro'yxati ═══ */}
+      {/* ═══ LEFT: Mashinalar ro'yxati (Wialon, real) ═══ */}
       <div className="w-56 flex-shrink-0 flex flex-col gap-3">
 
         {/* KPI */}
         {[
-          { label: 'Jami mashina', val: TRUCKS.length, color: '#7c3aed' },
-          { label: 'Faol', val: TRUCKS.filter(t => t.holat === 'faol').length, color: '#22c55e' },
-          { label: "Ta'mirda", val: TRUCKS.filter(t => t.holat === "ta'mirda").length, color: '#ef4444' },
-          { label: 'Standby', val: TRUCKS.filter(t => t.holat === 'standby').length, color: '#f59e0b' },
+          { label: 'Jami mashina', val: vehicles.length, color: '#7c3aed' },
+          { label: 'Harakatda', val: vehicles.filter(v => v.status === 'moving').length, color: '#22c55e' },
+          { label: "To'xtagan", val: vehicles.filter(v => v.status === 'stopped').length, color: '#f59e0b' },
+          { label: "Aloqa yo'q", val: vehicles.filter(v => v.status === 'offline').length, color: '#ef4444' },
         ].map(k => (
           <div key={k.label} className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center justify-between ${card}`}>
             <span className={`text-xs ${sub}`}>{k.label}</span>
@@ -783,16 +784,19 @@ function JadvalTab({
         {/* Mashina list */}
         <div className={`backdrop-blur-md border rounded-xl shadow-sm flex-1 overflow-auto ${card}`}>
           <div className={`px-3 py-2 border-b text-xs font-semibold flex items-center gap-1.5 ${divider} ${txt}`}>
-            <Truck size={12} className="text-violet-600" /> Mashinalar
+            <Truck size={12} className="text-violet-600" /> Mashinalar (Wialon)
           </div>
+          {vehicles.length === 0 && (
+            <div className={`px-3 py-4 text-xs text-center ${sub}`}>Wialon'dan mashina topilmadi</div>
+          )}
           <div className="flex flex-col divide-y" style={{ borderColor: dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)' }}>
-            {TRUCKS.map(t => {
-              const cfg = TRUCK_HOLAT_CFG[t.holat] ?? { color: '#94a3b8', label: t.holat }
-              const isSelected = t.id === selectedMashina
-              const todayCount = mashinaSchedule(t.id, selectedKun).filter(s => s.holat !== 'bekor').length
+            {vehicles.map(v => {
+              const cfg = STATUS_CFG[v.status]
+              const isSelected = v.id === selectedVehicleId
+              const todayCount = scheduleFor(v.id, selectedKun).length
               return (
-                <button key={t.id}
-                  onClick={() => setSelectedMashina(isSelected ? null : t.id)}
+                <button key={v.id}
+                  onClick={() => setSelectedVehicleId(isSelected ? null : v.id)}
                   className="flex items-center gap-2 px-3 py-2.5 text-left transition-all"
                   style={{
                     background: isSelected
@@ -800,10 +804,10 @@ function JadvalTab({
                       : 'transparent',
                   }}
                 >
-                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color }} />
+                  <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.dot }} />
                   <div className="flex-1 min-w-0">
-                    <div className={`text-xs font-bold ${txt}`}>{t.nom}</div>
-                    <div className={`text-xs truncate ${sub}`} style={{ fontSize: 10 }}>{t.haydovchi}</div>
+                    <div className={`text-xs font-bold ${txt}`}>{v.name}</div>
+                    <div className={`text-xs truncate ${sub}`} style={{ fontSize: 10 }}>{cfg.label}</div>
                   </div>
                   {todayCount > 0 && (
                     <span className="text-xs px-1.5 py-0.5 rounded-full font-semibold flex-shrink-0"
@@ -820,6 +824,14 @@ function JadvalTab({
 
       {/* ═══ CENTER: Jadval grid ═══ */}
       <div className="flex-1 min-w-0 flex flex-col gap-3">
+
+        {/* Info banner — geofence GIS manbasi hali yo'q */}
+        <div className="rounded-xl px-3 py-2 flex items-center gap-2 text-xs"
+          style={{ background: dark ? 'rgba(59,130,246,0.1)' : '#eff6ff', color: dark ? '#93c5fd' : '#1d4ed8' }}>
+          <Info size={13} className="flex-shrink-0" />
+          Bu — qo'lda tayinlangan reja. Mashina zonaga real yetib borganini avtomatik aniqlash uchun
+          mahalla darajasidagi GIS chegara (GeoJSON) hozircha mavjud emas.
+        </div>
 
         {/* Kun tanlash */}
         <div className={`backdrop-blur-md border rounded-xl px-3 py-2 shadow-sm flex items-center gap-2 ${card}`}>
@@ -839,86 +851,72 @@ function JadvalTab({
             ))}
           </div>
 
-          {/* Kun statistikasi */}
-          <div className="ml-auto flex items-center gap-3">
-            {[
-              { label: 'Bajarildi', val: todayStats.bajarildi, color: '#22c55e' },
-              { label: 'Jarayonda', val: todayStats.jarayonda, color: '#3b82f6' },
-              { label: 'Kechikdi',  val: todayStats.kechikdi,  color: '#ef4444' },
-            ].map(s => (
-              <div key={s.label} className="flex items-center gap-1">
-                <div className="w-2 h-2 rounded-full" style={{ background: s.color }} />
-                <span className="text-xs font-semibold" style={{ color: s.color }}>{s.val}</span>
-                <span className={`text-xs ${sub}`} style={{ fontSize: 10 }}>{s.label}</span>
-              </div>
-            ))}
-          </div>
+          {isAdmin && (
+            <button onClick={() => openCreate()} disabled={vehicles.length === 0 || mfylar.length === 0}
+              className="ml-auto flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg font-semibold text-white disabled:opacity-40"
+              style={{ background: '#7c3aed' }}>
+              <Plus size={12} /> Tayinlash
+            </button>
+          )}
         </div>
 
         {/* Jadval grid */}
         <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
           <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
             <Route size={13} className="text-violet-600" />
-            {WEEK_DAYS_FULL[selectedKun]} kuni — tozalash jadvali
+            {WEEK_DAYS_FULL[selectedKun]} kuni — mashina→mahalla jadvali
           </div>
           <div className="overflow-auto" style={{ maxHeight: 320 }}>
             <table className="w-full text-xs">
               <thead>
                 <tr className={`border-b ${divider}`} style={{ background: dark ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.02)' }}>
-                  {['Mashina', 'Haydovchi', 'Zona', 'Boshlanish', 'Tugash', 'Masofa', 'Holat', 'Izoh'].map(h => (
-                    <th key={h} className={`px-3 py-2 text-left font-semibold ${sub}`}>{h}</th>
+                  {['Mashina', 'MFY', 'Boshlanish', 'Tugash', 'Izoh', ...(isAdmin ? [''] : [])].map((h, i) => (
+                    <th key={i} className={`px-3 py-2 text-left font-semibold ${sub}`}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {TRUCKS.map(truck => {
-                  const entries = mashinaSchedule(truck.id, selectedKun)
+                {isLoading && (
+                  <tr><td colSpan={colCount} className={`px-3 py-4 text-center ${sub}`}>Yuklanmoqda...</td></tr>
+                )}
+                {!isLoading && vehicles.length === 0 && (
+                  <tr><td colSpan={colCount} className={`px-3 py-4 text-center ${sub}`}>Wialon'dan mashina topilmadi</td></tr>
+                )}
+                {!isLoading && vehicles.map(v => {
+                  const entries = scheduleFor(v.id, selectedKun)
                   if (entries.length === 0) {
                     return (
-                      <tr key={truck.id} className={`border-b ${divider}`}>
-                        <td className={`px-3 py-2 font-bold ${txt}`}>{truck.nom}</td>
-                        <td className={`px-3 py-2 ${sub}`}>{truck.haydovchi}</td>
-                        <td colSpan={6} className={`px-3 py-2 ${sub}`} style={{ fontStyle: 'italic' }}>
-                          Bu kun uchun jadval yo'q
+                      <tr key={v.id} className={`border-b ${divider}`}>
+                        <td className={`px-3 py-2 font-bold ${txt}`}>{v.name}</td>
+                        <td colSpan={colCount - 1} className={`px-3 py-2 ${sub}`} style={{ fontStyle: 'italic' }}>
+                          Bu kun uchun tayinlanmagan
                         </td>
                       </tr>
                     )
                   }
                   return entries.map((entry, idx) => {
-                    const hCfg = JADVAL_HOLAT[entry.holat]
-                    const tCfg = TRUCK_HOLAT_CFG[truck.holat] ?? { color: '#94a3b8', label: truck.holat }
-                    const isSelectedRow = truck.id === selectedMashina
+                    const isSelectedRow = v.id === selectedVehicleId
                     return (
                       <tr key={entry.id}
-                        onClick={() => setSelectedMashina(truck.id === selectedMashina ? null : truck.id)}
+                        onClick={() => setSelectedVehicleId(v.id === selectedVehicleId ? null : v.id)}
                         className={`border-b cursor-pointer transition-colors ${divider} ${
                           isSelectedRow
                             ? 'bg-violet-500/10'
                             : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                         }`}>
                         {idx === 0 ? (
-                          <td className="px-3 py-2 font-bold" style={{ color: tCfg.color }}>{truck.nom}</td>
-                        ) : (
-                          <td className="px-3 py-2" />
-                        )}
-                        {idx === 0 ? (
-                          <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{truck.haydovchi}</td>
-                        ) : (
-                          <td className="px-3 py-2" />
-                        )}
-                        <td className={`px-3 py-2 font-medium ${txt}`}>{entry.zona}</td>
+                          <td className="px-3 py-2 font-bold align-top" style={{ color: '#7c3aed' }} rowSpan={entries.length}>{v.name}</td>
+                        ) : null}
+                        <td className={`px-3 py-2 font-medium ${txt}`}>{entry.mfyNomi} <span className={sub}>· {entry.mfyTuman}</span></td>
                         <td className={`px-3 py-2 ${sub}`}>{entry.boshlanish}</td>
                         <td className={`px-3 py-2 ${sub}`}>{entry.tugash}</td>
-                        <td className={`px-3 py-2 ${sub}`}>{entry.masofa}</td>
-                        <td className="px-3 py-2">
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap"
-                            style={{ background: hCfg.bg, color: hCfg.text }}>
-                            {hCfg.label}
-                          </span>
-                        </td>
-                        <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>
-                          {entry.izoh ?? '—'}
-                        </td>
+                        <td className={`px-3 py-2 ${sub}`} style={{ fontSize: 10 }}>{entry.izoh || '—'}</td>
+                        {isAdmin && (
+                          <td className="px-3 py-2 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                            <button onClick={() => openEdit(entry)} className="p-1 text-blue-500"><Pencil size={12} /></button>
+                            <button onClick={() => { setEditItem(entry); setModal('delete') }} className="p-1 text-red-500"><Trash2 size={12} /></button>
+                          </td>
+                        )}
                       </tr>
                     )
                   })
@@ -928,7 +926,7 @@ function JadvalTab({
           </div>
         </div>
 
-        {/* Haftalik jadval — mini Gantt */}
+        {/* Haftalik jadval — mini heatmap (tayinlashlar soni) */}
         <div className={`backdrop-blur-md border rounded-xl shadow-sm overflow-hidden ${card}`}>
           <div className={`px-4 py-2.5 border-b text-xs font-semibold flex items-center gap-2 ${divider} ${txt}`}>
             <BarChart2 size={13} className="text-violet-600" /> Haftalik jadval (minimap)
@@ -947,39 +945,28 @@ function JadvalTab({
                 </tr>
               </thead>
               <tbody>
-                {TRUCKS.map(truck => (
-                  <tr key={truck.id} className={`border-b last:border-0 ${divider}`}>
-                    <td className={`px-3 py-1.5 text-xs font-bold ${txt}`}>{truck.nom}</td>
+                {vehicles.map(v => (
+                  <tr key={v.id} className={`border-b last:border-0 ${divider}`}>
+                    <td className={`px-3 py-1.5 text-xs font-bold ${txt}`}>{v.name}</td>
                     {WEEK_DAYS_FULL.map((_, dayIdx) => {
-                      const entries = mashinaSchedule(truck.id, dayIdx).filter(s => s.holat !== 'bekor')
-                      const hasKechik = entries.some(s => s.holat === 'kechikdi')
-                      const hasJarayon = entries.some(s => s.holat === 'jarayonda')
-                      const allDone = entries.length > 0 && entries.every(s => s.holat === 'bajarildi')
-                      const dotColor = entries.length === 0
+                      const count = scheduleFor(v.id, dayIdx).length
+                      const dotColor = count === 0
                         ? (dark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.06)')
-                        : hasKechik ? '#ef444433'
-                        : hasJarayon ? '#3b82f633'
-                        : allDone ? '#22c55e33'
                         : '#7c3aed22'
-                      const textColor = entries.length === 0
+                      const textColor = count === 0
                         ? (dark ? '#374151' : '#d1d5db')
-                        : hasKechik ? '#ef4444'
-                        : hasJarayon ? '#3b82f6'
-                        : allDone ? '#16a34a'
                         : '#7c3aed'
                       return (
                         <td key={dayIdx}
-                          onClick={() => { setSelectedKun(dayIdx); setSelectedMashina(truck.id) }}
+                          onClick={() => { setSelectedKun(dayIdx); setSelectedVehicleId(v.id) }}
                           className="px-1 py-1.5 text-center cursor-pointer"
                           style={{ background: dayIdx === selectedKun ? (dark ? 'rgba(124,58,237,0.08)' : 'rgba(124,58,237,0.05)') : undefined }}>
                           <div className="rounded-md py-1 mx-0.5 flex flex-col items-center"
                             style={{ background: dotColor, minHeight: 28 }}>
-                            {entries.length > 0 ? (
+                            {count > 0 ? (
                               <>
-                                <span className="text-xs font-bold leading-none" style={{ color: textColor, fontSize: 11 }}>
-                                  {entries.length}
-                                </span>
-                                <span style={{ color: textColor, fontSize: 8, opacity: 0.85 }}>zona</span>
+                                <span className="text-xs font-bold leading-none" style={{ color: textColor, fontSize: 11 }}>{count}</span>
+                                <span style={{ color: textColor, fontSize: 8, opacity: 0.85 }}>mahalla</span>
                               </>
                             ) : (
                               <span style={{ color: textColor, fontSize: 9, lineHeight: '28px' }}>—</span>
@@ -999,9 +986,9 @@ function JadvalTab({
       {/* ═══ RIGHT: Tanlangan mashina detail ═══ */}
       <div className="w-60 flex-shrink-0 flex flex-col gap-3">
 
-        {selectedTruck ? (
+        {selectedVehicle ? (
           <>
-            {/* Mashina info */}
+            {/* Mashina info (Wialon, real) */}
             <div className={`backdrop-blur-md border rounded-xl p-4 shadow-sm ${card}`}
               style={{ borderColor: '#7c3aed44' }}>
               <div className="flex items-center gap-2 mb-3">
@@ -1010,24 +997,31 @@ function JadvalTab({
                   <Truck size={18} style={{ color: '#7c3aed' }} />
                 </div>
                 <div>
-                  <div className={`text-sm font-bold ${txt}`}>{selectedTruck.nom}</div>
-                  <div className="text-xs" style={{ color: TRUCK_HOLAT_CFG[selectedTruck.holat]?.color ?? '#94a3b8' }}>
-                    {selectedTruck.tur} · {TRUCK_HOLAT_CFG[selectedTruck.holat]?.label ?? selectedTruck.holat}
+                  <div className={`text-sm font-bold ${txt}`}>{selectedVehicle.name}</div>
+                  <div className="text-xs" style={{ color: STATUS_CFG[selectedVehicle.status].color }}>
+                    {STATUS_CFG[selectedVehicle.status].label}
                   </div>
                 </div>
               </div>
-              <div className={`flex flex-col gap-1.5 text-xs`}>
-                {[
-                  { icon: User,  label: 'Haydovchi', val: selectedTruck.haydovchi },
-                  { icon: Phone, label: 'Telefon',   val: selectedTruck.tel },
-                ].map(row => (
-                  <div key={row.label} className={`flex items-center gap-2 py-1.5 border-b last:border-0 ${divider}`}>
-                    <row.icon size={11} className="text-violet-500 flex-shrink-0" />
-                    <span className={sub}>{row.label}</span>
-                    <span className={`ml-auto font-semibold ${txt}`}>{row.val}</span>
-                  </div>
-                ))}
+              <div className="flex flex-col gap-1.5 text-xs">
+                <div className={`flex items-center gap-2 py-1.5 border-b last:border-0 ${divider}`}>
+                  <span className={sub}>Tezlik</span>
+                  <span className={`ml-auto font-semibold ${txt}`}>{selectedVehicle.speed} km/soat</span>
+                </div>
+                <div className={`flex items-center gap-2 py-1.5 border-b last:border-0 ${divider}`}>
+                  <span className={sub}>Yangilangan</span>
+                  <span className={`ml-auto font-semibold ${txt}`}>
+                    {new Date(selectedVehicle.lastUpdate * 1000).toLocaleTimeString('uz-UZ', { hour: '2-digit', minute: '2-digit' })}
+                  </span>
+                </div>
               </div>
+              {isAdmin && (
+                <button onClick={() => openCreate(selectedVehicle.id)}
+                  className="mt-3 w-full flex items-center justify-center gap-1 text-xs py-1.5 rounded-lg font-semibold text-white"
+                  style={{ background: '#7c3aed' }}>
+                  <Plus size={12} /> Bu mashinaga tayinlash
+                </button>
+              )}
             </div>
 
             {/* Bu mashina uchun haftalik jadval */}
@@ -1037,10 +1031,10 @@ function JadvalTab({
               </div>
               <div className="overflow-auto" style={{ maxHeight: 300 }}>
                 {WEEK_DAYS_FULL.map((d, dayIdx) => {
-                  const entries = selectedTruckSchedule.filter(s => s.kun === dayIdx && s.holat !== 'bekor')
+                  const entries = selectedVehicleSchedule.filter(a => a.kun === dayIdx)
                   return (
                     <div key={d} className={`border-b last:border-0 ${divider}`}>
-                      <div className={`px-3 py-1.5 flex items-center justify-between`}
+                      <div className="px-3 py-1.5 flex items-center justify-between"
                         style={{ background: dayIdx === selectedKun ? (dark ? 'rgba(124,58,237,0.12)' : 'rgba(124,58,237,0.06)') : undefined }}>
                         <span className="text-xs font-semibold" style={{ color: dayIdx === selectedKun ? '#7c3aed' : (dark ? '#94a3b8' : '#64748b') }}>
                           {d}{dayIdx === 0 ? ' (bugun)' : ''}
@@ -1049,57 +1043,26 @@ function JadvalTab({
                           {entries.length > 0 ? `${entries.length} ta` : '—'}
                         </span>
                       </div>
-                      {entries.map(e => {
-                        const hCfg = JADVAL_HOLAT[e.holat]
-                        return (
-                          <div key={e.id} className="px-3 pb-2">
-                            <div className="flex items-center gap-1.5 mt-1">
-                              <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: hCfg.dot }} />
-                              <span className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{e.zona}</span>
-                              <span className={`ml-auto text-xs ${sub}`} style={{ fontSize: 9.5 }}>
-                                {e.boshlanish}–{e.tugash}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1 mt-0.5 pl-3">
-                              <Route size={9} style={{ color: hCfg.dot }} />
-                              <span className={`${sub}`} style={{ fontSize: 9 }}>{e.masofa}</span>
-                              <span className="px-1.5 py-0.5 rounded-full ml-auto"
-                                style={{ background: hCfg.bg, color: hCfg.text, fontSize: 8.5 }}>
-                                {hCfg.label}
-                              </span>
-                            </div>
+                      {entries.map(e => (
+                        <div key={e.id} className="px-3 pb-2">
+                          <div className="flex items-center gap-1.5 mt-1">
+                            <div className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ background: '#7c3aed' }} />
+                            <span className={`text-xs font-medium ${txt}`} style={{ fontSize: 10.5 }}>{e.mfyNomi}</span>
+                            <span className={`ml-auto text-xs ${sub}`} style={{ fontSize: 9.5 }}>
+                              {e.boshlanish}–{e.tugash}
+                            </span>
                           </div>
-                        )
-                      })}
+                          {e.izoh && (
+                            <div className="pl-3 mt-0.5">
+                              <span className={sub} style={{ fontSize: 9 }}>{e.izoh}</span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
                     </div>
                   )
                 })}
               </div>
-            </div>
-
-            {/* Haftalik statistika */}
-            <div className={`backdrop-blur-md border rounded-xl p-3 shadow-sm ${card}`}>
-              <div className={`text-xs font-semibold mb-2 flex items-center gap-1.5 ${txt}`}>
-                <BarChart2 size={11} className="text-violet-600" /> Haftalik natija
-              </div>
-              {([
-                ['bajarildi', 'Bajarildi'],
-                ['jarayonda', 'Jarayonda'],
-                ['kechikdi',  'Kechikdi'],
-                ['rejalashtirildi', 'Rejalashtirildi'],
-              ] as const).map(([key, label]) => {
-                const count = selectedTruckSchedule.filter(s => s.holat === key).length
-                const hCfg = JADVAL_HOLAT[key]
-                return (
-                  <div key={key} className={`flex items-center justify-between py-1.5 border-b last:border-0 ${divider}`}>
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-2 h-2 rounded-full" style={{ background: hCfg.dot }} />
-                      <span className={`text-xs ${sub}`}>{label}</span>
-                    </div>
-                    <span className={`text-xs font-bold ${txt}`}>{count}</span>
-                  </div>
-                )
-              })}
             </div>
           </>
         ) : (
@@ -1109,6 +1072,116 @@ function JadvalTab({
           </div>
         )}
       </div>
+
+      {/* ── Create / Edit Modal ──────────────────────────────────────────── */}
+      {(modal === 'create' || modal === 'edit') && (
+        <Modal onClose={() => setModal(null)}>
+          <div style={{ padding: 24, minWidth: 360 }}>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className={`text-sm font-bold ${txt}`}>
+                {modal === 'create' ? 'Yangi tayinlash' : 'Tayinlashni tahrirlash'}
+              </h2>
+              <button onClick={() => setModal(null)} className={sub}><X size={16} /></button>
+            </div>
+            <div className="grid gap-3">
+              <div>
+                <label className={`text-xs block mb-1 ${sub}`}>Mashina *</label>
+                {modal === 'create' ? (
+                  <select value={form.wialonVehicleId || ''}
+                    onChange={e => {
+                      const v = vehicles.find(x => x.id === +e.target.value)
+                      setForm(f => ({ ...f, wialonVehicleId: v?.id ?? 0, vehicleName: v?.name ?? '' }))
+                    }}
+                    className={inputCls} style={inputStyle}>
+                    <option value="">— tanlang —</option>
+                    {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                  </select>
+                ) : (
+                  <div className={`text-sm font-semibold ${txt}`}>{form.vehicleName}</div>
+                )}
+              </div>
+              <div>
+                <label className={`text-xs block mb-1 ${sub}`}>MFY (mahalla) *</label>
+                <select value={form.mfyId || ''}
+                  onChange={e => setForm(f => ({ ...f, mfyId: +e.target.value }))}
+                  className={inputCls} style={inputStyle}>
+                  <option value="">— tanlang —</option>
+                  {mfylar.map(m => <option key={m.id} value={m.id}>{m.name} — {m.district}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className={`text-xs block mb-1 ${sub}`}>Kun *</label>
+                <div className="flex gap-1 flex-wrap">
+                  {WEEK_DAYS_FULL.map((d, i) => (
+                    <button key={d} type="button" onClick={() => setForm(f => ({ ...f, kun: i }))}
+                      className="text-xs px-2.5 py-1 rounded-lg font-semibold transition-all"
+                      style={{
+                        background: form.kun === i ? '#7c3aed' : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                        color: form.kun === i ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                      }}>{d}</button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className={`text-xs block mb-1 ${sub}`}>Boshlanish *</label>
+                  <input type="time" value={form.boshlanish}
+                    onChange={e => setForm(f => ({ ...f, boshlanish: e.target.value }))}
+                    className={inputCls} style={inputStyle} />
+                </div>
+                <div>
+                  <label className={`text-xs block mb-1 ${sub}`}>Tugash *</label>
+                  <input type="time" value={form.tugash}
+                    onChange={e => setForm(f => ({ ...f, tugash: e.target.value }))}
+                    className={inputCls} style={inputStyle} />
+                </div>
+              </div>
+              <div>
+                <label className={`text-xs block mb-1 ${sub}`}>Izoh</label>
+                <textarea value={form.izoh} rows={2}
+                  onChange={e => setForm(f => ({ ...f, izoh: e.target.value }))}
+                  className={inputCls} style={{ ...inputStyle, resize: 'vertical' }} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-5">
+              <button onClick={() => setModal(null)}
+                className={`text-xs px-3 py-1.5 rounded-lg border ${sub}`}
+                style={{ borderColor: dark ? 'rgba(255,255,255,0.15)' : '#e2e8f0' }}>Bekor</button>
+              <button
+                onClick={() => {
+                  if (!form.wialonVehicleId || !form.mfyId || !form.boshlanish || !form.tugash) return
+                  if (modal === 'create') createMut.mutate(form)
+                  else if (editItem) editMut.mutate({ ...form, id: editItem.id })
+                }}
+                disabled={createMut.isPending || editMut.isPending}
+                className="text-xs px-4 py-1.5 rounded-lg font-semibold text-white disabled:opacity-50"
+                style={{ background: '#7c3aed' }}>
+                {(createMut.isPending || editMut.isPending) ? '...' : 'Saqlash'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── Delete Modal ─────────────────────────────────────────────────── */}
+      {modal === 'delete' && editItem && (
+        <Modal onClose={() => setModal(null)}>
+          <div style={{ padding: 24, minWidth: 320 }}>
+            <h2 className={`text-sm font-bold mb-3 ${txt}`}>O'chirishni tasdiqlang</h2>
+            <p className={`text-xs mb-4 ${sub}`}>
+              <strong>{editItem.vehicleName}</strong> — {editItem.mfyNomi} tayinlashi o'chiriladi.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button onClick={() => setModal(null)} className={`text-xs px-3 py-1.5 rounded-lg border ${sub}`}
+                style={{ borderColor: dark ? 'rgba(255,255,255,0.15)' : '#e2e8f0' }}>Bekor</button>
+              <button onClick={() => deleteMut.mutate(editItem.id)} disabled={deleteMut.isPending}
+                className="text-xs px-4 py-1.5 rounded-lg font-semibold text-white disabled:opacity-50" style={{ background: '#ef4444' }}>
+                {deleteMut.isPending ? '...' : "O'chirish"}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   )
 }

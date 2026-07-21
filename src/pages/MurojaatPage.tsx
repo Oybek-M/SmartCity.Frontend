@@ -43,6 +43,7 @@ interface MurojaatStats {
   koribChiqilmoqda: number
   halQilindi: number
   radEtildi: number
+  muddatiOtgan: number
   byTashkilot: Record<string, number>
 }
 
@@ -81,6 +82,45 @@ function timeAgo(iso: string) {
   const h = Math.floor(m / 60)
   if (h < 24) return `${h} soat oldin`
   return `${Math.floor(h / 24)} kun oldin`
+}
+
+// N ta ish kunini (dam olish kunlarisiz — shanba/yakshanba) qo'shadi
+function addBusinessDays(start: Date, days: number): Date {
+  const d = new Date(start)
+  let added = 0
+  while (added < days) {
+    d.setDate(d.getDate() + 1)
+    const day = d.getDay() // 0 = yakshanba, 6 = shanba
+    if (day !== 0 && day !== 6) added++
+  }
+  return d
+}
+
+function toDatetimeLocal(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+// Deadline'gacha (yoki o'tgan) kunlar sonini kalendar kun bo'yicha hisoblaydi
+function deadlineDaysLeft(iso: string): number {
+  const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  return Math.round((startOfDay(new Date(iso)) - startOfDay(new Date())) / 86400000)
+}
+
+function DeadlineBadge({ iso }: { iso: string }) {
+  const days = deadlineDaysLeft(iso)
+  const label = days > 0 ? `+${days}` : `${days}`
+  const color = days < 0 ? '#dc2626' : days === 0 ? '#d97706' : '#16a34a'
+  const bg    = days < 0 ? '#fee2e2' : days === 0 ? '#fef3c7' : '#dcfce7'
+  const text  = days < 0 ? `Muddati o'tgan (${Math.abs(days)} kun)` : days === 0 ? "Bugun tugaydi" : `${days} kun qoldi`
+  return (
+    <span title={text} style={{
+      display: 'inline-flex', alignItems: 'center', gap: 3, fontSize: 11, fontWeight: 700,
+      color, background: bg, borderRadius: 20, padding: '2px 8px', flexShrink: 0,
+    }}>
+      ⏰ {label}
+    </span>
+  )
 }
 
 // ── Stat Card ─────────────────────────────────────────────────────────────────
@@ -143,6 +183,7 @@ function MurojaatRow({ m, onSelect }: { m: Murojaat; onSelect: (m: Murojaat) => 
               🤖 Bot
             </span>
           )}
+          {m.deadline && <DeadlineBadge iso={m.deadline} />}
         </div>
       </div>
       <ChevronRight size={14} className="text-slate-400 mt-2 flex-shrink-0" />
@@ -157,7 +198,7 @@ function CreateModal({ onClose }: { onClose: () => void }) {
     ismFamiliya: '', telefon: '', matn: '', kategoriya: "Boshqa",
     mfyId: null as number | null, mfyNomi: '',
     tashkilotId: null as number | null, tashkilotNomi: '',
-    deadline: '',
+    deadline: '', deadlineDays: null as number | null,
   })
 
   const { data: mfylar } = useQuery<MfyItem[]>({
@@ -171,10 +212,13 @@ function CreateModal({ onClose }: { onClose: () => void }) {
   })
 
   const create = useMutation({
-    mutationFn: (data: typeof form) => api.post('/murojaatlar', {
-      ...data,
-      deadline: data.deadline ? new Date(data.deadline).toISOString() : null,
-    }).then(r => r.data),
+    mutationFn: (data: typeof form) => {
+      const { deadlineDays: _deadlineDays, ...rest } = data
+      return api.post('/murojaatlar', {
+        ...rest,
+        deadline: data.deadline ? new Date(data.deadline).toISOString() : null,
+      }).then(r => r.data)
+    },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['murojaatlar'] }); onClose() }
   })
 
@@ -241,11 +285,36 @@ function CreateModal({ onClose }: { onClose: () => void }) {
 
         <div>
           <label className="text-xs font-semibold text-slate-600 mb-1 flex items-center gap-1 block">
-            <Calendar size={11} /> Deadline
+            <Calendar size={11} /> Muddat (ish kuni)
           </label>
-          <input type="datetime-local" value={form.deadline}
-            onChange={e => set('deadline', e.target.value)}
-            className={inputCls} style={borderStyle} />
+          <div className="flex gap-2">
+            {[3, 5, 7, 10].map(n => (
+              <button key={n} type="button"
+                onClick={() => {
+                  const d = addBusinessDays(new Date(), n)
+                  set('deadline', toDatetimeLocal(d))
+                  set('deadlineDays', n)
+                }}
+                className="flex-1 py-2 rounded-xl text-xs font-semibold border transition-colors"
+                style={{
+                  borderColor: form.deadlineDays === n ? '#1e3a5f' : 'rgba(0,0,0,0.12)',
+                  background: form.deadlineDays === n ? '#1e3a5f' : '#fff',
+                  color: form.deadlineDays === n ? '#fff' : '#475569',
+                }}>
+                {n} kun
+              </button>
+            ))}
+            {form.deadline && (
+              <button type="button"
+                onClick={() => { set('deadline', ''); set('deadlineDays', null) }}
+                className="px-2 text-xs text-slate-400 hover:text-red-500" title="Muddatni bekor qilish">
+                ✕
+              </button>
+            )}
+          </div>
+          {form.deadline && (
+            <p className="text-xs text-slate-500 mt-1.5">Muddat: {formatDate(form.deadline)}</p>
+          )}
         </div>
 
         <div>
@@ -347,8 +416,9 @@ function DetailModal({ m, onClose }: { m: Murojaat; onClose: () => void }) {
               </span>
             )}
             {m.deadline && (
-              <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#dc2626' }}>
-                ⏰ Deadline: {formatDate(m.deadline)}
+              <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#64748b' }}>
+                <Calendar size={11} /> Muddat: {formatDate(m.deadline)}
+                <DeadlineBadge iso={m.deadline} />
               </span>
             )}
             {hasTelegram && (
@@ -526,6 +596,7 @@ export default function MurojaatPage() {
   const [holatFilter, setHolatFilter] = useState('')
   const [katFilter, setKatFilter]     = useState('')
   const [tashkilotFilter, setTashkilotFilter] = useState('')
+  const [overdueFilter, setOverdueFilter] = useState(false)
   const [search, setSearch]           = useState('')
   const [selected, setSelected]       = useState<Murojaat | null>(null)
   const [creating, setCreating]       = useState(false)
@@ -539,6 +610,7 @@ export default function MurojaatPage() {
           holat:      holatFilter      || undefined,
           kategoriya: katFilter        || undefined,
           tashkilot:  tashkilotFilter  || undefined,
+          overdue:    overdueFilter    || undefined,
           search:     search           || undefined,
         },
         responseType: 'blob',
@@ -575,10 +647,11 @@ export default function MurojaatPage() {
   })
 
   const { data, isLoading, refetch } = useQuery<PagedResult<Murojaat>>({
-    queryKey: ['murojaatlar', page, holatFilter, katFilter, tashkilotFilter, search],
+    queryKey: ['murojaatlar', page, holatFilter, katFilter, tashkilotFilter, overdueFilter, search],
     queryFn: () => api.get('/murojaatlar', {
       params: { page, pageSize: 15, holat: holatFilter || undefined,
                 kategoriya: katFilter || undefined, tashkilot: tashkilotFilter || undefined,
+                overdue: overdueFilter || undefined,
                 search: search || undefined }
     }).then(r => r.data),
     refetchInterval: 15_000,
@@ -647,6 +720,9 @@ export default function MurojaatPage() {
           <StatCard label="Rad etildi" value={stats?.radEtildi ?? 0}
             color="#dc2626" icon={<XCircle size={16} />}
             onClick={() => setHolatFilter('Rad etildi')} active={holatFilter === 'Rad etildi'} />
+          <StatCard label="Muddati o'tgan" value={stats?.muddatiOtgan ?? 0}
+            color="#b91c1c" icon={<AlertCircle size={16} />}
+            onClick={() => { setOverdueFilter(!overdueFilter); setPage(1) }} active={overdueFilter} />
         </div>
       )}
 

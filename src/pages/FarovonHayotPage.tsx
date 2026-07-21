@@ -29,7 +29,8 @@ interface OrgSummary {
 }
 
 interface MedRecord {
-  id: number
+  id: number | null   // null = hali qo'lda belgilanmagan, avtomatik "passed"
+  employeeId: number
   orgId: number
   orgName: string
   fullName: string
@@ -38,7 +39,7 @@ interface MedRecord {
   expiryDate?: string
   status: 'passed' | 'pending' | 'expired'
   notes?: string
-  createdDate: string
+  isAuto: boolean
 }
 
 interface MedPage {
@@ -51,15 +52,18 @@ interface MedPage {
 
 interface RecordForm {
   orgId: number
+  employeeId: number | null
   fullName: string
   position: string
+  status: 'passed' | 'pending' | 'expired'
   checkupDate: string
   expiryDate: string
   notes: string
 }
 
 const FORM0 = (orgId = 0): RecordForm => ({
-  orgId, fullName: '', position: '', checkupDate: '', expiryDate: '', notes: '',
+  orgId, employeeId: null, fullName: '', position: '', status: 'pending',
+  checkupDate: '', expiryDate: '', notes: '',
 })
 
 const STATUS_CFG = {
@@ -132,8 +136,19 @@ export default function FarovonHayotPage() {
     placeholderData: prev => prev,
   })
 
+  // Belgilash modalidagi xodim tanlash uchun — hali qo'lda belgilanmagan (avtomatik) xodimlar ro'yxati
+  const { data: allOrgRecords } = useQuery<MedPage>({
+    queryKey: ['med-records-all', selectedOrg?.orgId],
+    queryFn: () => api.get('/med-checkups', {
+      params: { orgId: selectedOrg?.orgId, pageSize: 1000 },
+    }).then(r => r.data),
+    enabled: !!selectedOrg,
+  })
+  const autoEmployees = (allOrgRecords?.items ?? []).filter(r => r.isAuto)
+
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['med-records'] })
+    qc.invalidateQueries({ queryKey: ['med-records-all'] })
     qc.invalidateQueries({ queryKey: ['med-stats'] })
     qc.invalidateQueries({ queryKey: ['med-by-org'] })
   }
@@ -145,6 +160,7 @@ export default function FarovonHayotPage() {
       position: d.position,
       checkupDate: d.checkupDate || null,
       expiryDate: d.expiryDate || null,
+      status: d.status,
       notes: d.notes || null,
     }),
     onSuccess: () => { invalidate(); setModal(null) },
@@ -156,7 +172,7 @@ export default function FarovonHayotPage() {
       position: d.position,
       checkupDate: d.checkupDate || null,
       expiryDate: d.expiryDate || null,
-      status: editItem?.status ?? 'pending',
+      status: d.status,
       notes: d.notes || null,
     }),
     onSuccess: () => { invalidate(); setModal(null) },
@@ -177,8 +193,10 @@ export default function FarovonHayotPage() {
     setEditItem(r)
     setForm({
       orgId: r.orgId,
+      employeeId: r.employeeId,
       fullName: r.fullName,
       position: r.position,
+      status: r.isAuto ? 'pending' : r.status,
       checkupDate: r.checkupDate ? r.checkupDate.split('T')[0] : '',
       expiryDate: r.expiryDate ? r.expiryDate.split('T')[0] : '',
       notes: r.notes ?? '',
@@ -192,7 +210,7 @@ export default function FarovonHayotPage() {
 
   // ── Stats cards ──────────────────────────────────────────────────────────
   const STAT_CARDS = [
-    { label: 'Jami yozuvlar', value: stats?.total, color: '#3b82f6', Icon: Heart },
+    { label: 'Jami xodimlar', value: stats?.total, color: '#3b82f6', Icon: Heart },
     { label: "Ko'rikdan o'tdi", value: stats?.passed, color: '#22c55e', Icon: CheckCircle2 },
     { label: 'Muddati o\'tdi', value: stats?.expired, color: '#ef4444', Icon: AlertTriangle },
     { label: 'Kutilmoqda', value: stats?.pending, color: '#f59e0b', Icon: Clock },
@@ -342,7 +360,7 @@ export default function FarovonHayotPage() {
 
                   {/* Add button */}
                   <button onClick={openCreate} style={addBtn}>
-                    <Plus size={13} /> Qo'shish
+                    <Plus size={13} /> Holat belgilash
                   </button>
                 </div>
               </div>
@@ -374,7 +392,7 @@ export default function FarovonHayotPage() {
                     {!recLoading && records?.items.length === 0 && (
                       <tr>
                         <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: muted }}>
-                          Yozuvlar topilmadi
+                          Xodimlar topilmadi
                         </td>
                       </tr>
                     )}
@@ -382,7 +400,7 @@ export default function FarovonHayotPage() {
                       const s = STATUS_CFG[r.status] ?? STATUS_CFG.pending
                       const StatusIcon = s.Icon
                       return (
-                        <tr key={r.id} style={{ borderBottom: `1px solid ${border}` }}>
+                        <tr key={r.id ?? `emp-${r.employeeId}`} style={{ borderBottom: `1px solid ${border}` }}>
                           <td style={{ padding: '10px 14px', fontWeight: 500 }}>{r.fullName}</td>
                           <td style={{ padding: '10px 14px', color: muted }}>{r.position}</td>
                           <td style={{ padding: '10px 14px' }}>{fmtDate(r.checkupDate)}</td>
@@ -406,16 +424,23 @@ export default function FarovonHayotPage() {
                               <StatusIcon size={11} />
                               {s.label}
                             </span>
+                            {r.isAuto && (
+                              <span style={{ marginLeft: 6, fontSize: 10, color: muted, fontStyle: 'italic' }}>
+                                avtomatik
+                              </span>
+                            )}
                           </td>
                           <td style={{ padding: '10px 14px', color: muted, fontSize: 12, maxWidth: 140, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {r.notes || '—'}
                           </td>
                           <td style={{ padding: '10px 14px', whiteSpace: 'nowrap' }}>
-                            <button onClick={() => openEdit(r)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: '2px 6px' }}>
+                            <button onClick={() => openEdit(r)} title={r.isAuto ? "Qo'lda belgilash" : 'Tahrirlash'}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#3b82f6', padding: '2px 6px' }}>
                               <Pencil size={14} />
                             </button>
-                            {isAdmin && (
-                              <button onClick={() => { setEditItem(r); setModal('delete') }} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: '2px 6px' }}>
+                            {isAdmin && r.id !== null && (
+                              <button onClick={() => { setEditItem(r); setModal('delete') }} title="O'chirish (avtomatikka qaytaradi)"
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#ef4444', padding: '2px 6px' }}>
                                 <Trash2 size={14} />
                               </button>
                             )}
@@ -465,7 +490,7 @@ export default function FarovonHayotPage() {
           <div style={{ padding: '24px', minWidth: 380 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: text }}>
-                {modal === 'create' ? 'Yangi ko\'rik yozuvi' : 'Yozuvni tahrirlash'}
+                {modal === 'create' ? "Xodim holatini belgilash" : "Belgilangan holatni tahrirlash"}
               </h2>
               <button onClick={() => setModal(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: muted }}>
                 <X size={18} />
@@ -473,23 +498,45 @@ export default function FarovonHayotPage() {
             </div>
 
             <div style={{ display: 'grid', gap: 14 }}>
+              {modal === 'create' ? (
+                <div>
+                  <label style={lbl}>Xodim *</label>
+                  <select
+                    value={form.employeeId ?? ''}
+                    onChange={e => {
+                      const emp = autoEmployees.find(x => x.employeeId === +e.target.value)
+                      setForm(f => ({ ...f, employeeId: emp?.employeeId ?? null, fullName: emp?.fullName ?? '', position: emp?.position ?? '' }))
+                    }}
+                    style={inp}
+                  >
+                    <option value="">— tanlang —</option>
+                    {autoEmployees.map(e => (
+                      <option key={e.employeeId} value={e.employeeId}>{e.fullName} — {e.position}</option>
+                    ))}
+                  </select>
+                  {autoEmployees.length === 0 && (
+                    <div style={{ fontSize: 11, color: muted, marginTop: 4 }}>
+                      Bu tashkilotdagi barcha xodimlar allaqachon belgilangan.
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <div style={{ fontWeight: 600, fontSize: 14, color: text }}>{form.fullName}</div>
+                  <div style={{ fontSize: 12, color: muted }}>{form.position}</div>
+                </div>
+              )}
               <div>
-                <label style={lbl}>F.I.Sh. *</label>
-                <input
-                  value={form.fullName}
-                  onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))}
-                  placeholder="To'liq ism"
+                <label style={lbl}>Holat *</label>
+                <select
+                  value={form.status}
+                  onChange={e => setForm(f => ({ ...f, status: e.target.value as RecordForm['status'] }))}
                   style={inp}
-                />
-              </div>
-              <div>
-                <label style={lbl}>Lavozim *</label>
-                <input
-                  value={form.position}
-                  onChange={e => setForm(f => ({ ...f, position: e.target.value }))}
-                  placeholder="Lavozim nomi"
-                  style={inp}
-                />
+                >
+                  <option value="passed">O'tdi</option>
+                  <option value="pending">Kutilmoqda</option>
+                  <option value="expired">Muddati o'tdi</option>
+                </select>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
@@ -534,15 +581,17 @@ export default function FarovonHayotPage() {
                 onClick={() => {
                   if (!form.fullName.trim() || !form.position.trim()) return
                   if (modal === 'create') {
+                    if (!form.employeeId) return
                     createMut.mutate(form)
                   } else if (editItem) {
-                    editMut.mutate({ ...form, id: editItem.id })
+                    if (editItem.id !== null) editMut.mutate({ ...form, id: editItem.id })
+                    else createMut.mutate(form)
                   }
                 }}
-                disabled={createMut.isPending || editMut.isPending}
+                disabled={createMut.isPending || editMut.isPending || (modal === 'create' && !form.employeeId)}
                 style={{ ...addBtn, padding: '7px 20px', fontSize: 13 }}
               >
-                {(createMut.isPending || editMut.isPending) ? <Loader2 size={14} /> : (modal === 'create' ? 'Saqlash' : 'Yangilash')}
+                {(createMut.isPending || editMut.isPending) ? <Loader2 size={14} /> : (modal === 'create' || editItem?.id === null ? 'Saqlash' : 'Yangilash')}
               </button>
             </div>
           </div>
@@ -555,7 +604,7 @@ export default function FarovonHayotPage() {
           <div style={{ padding: '24px', minWidth: 340 }}>
             <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 12px', color: text }}>O'chirishni tasdiqlang</h2>
             <p style={{ fontSize: 13, color: muted, marginBottom: 20 }}>
-              <strong>{editItem.fullName}</strong> uchun ko'rik yozuvi o'chiriladi. Bu amalni qaytarib bo'lmaydi.
+              <strong>{editItem.fullName}</strong> uchun qo'lda belgilangan holat o'chiriladi va xodim avtomatik "o'tdi" holatiga qaytadi.
             </p>
             <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
               <button
@@ -565,7 +614,7 @@ export default function FarovonHayotPage() {
                 Bekor
               </button>
               <button
-                onClick={() => deleteMut.mutate(editItem.id)}
+                onClick={() => editItem.id !== null && deleteMut.mutate(editItem.id)}
                 disabled={deleteMut.isPending}
                 style={{ padding: '7px 20px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 4 }}
               >
