@@ -486,7 +486,7 @@ export default function FarovonHayotPage() {
 
       {/* ── Create / Edit Modal ──────────────────────────────────────────── */}
       {(modal === 'create' || modal === 'edit') && (
-        <Modal onClose={() => setModal(null)}>
+        <Modal title="" onClose={() => setModal(null)}>
           <div style={{ padding: '24px', minWidth: 380 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
               <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: text }}>
@@ -600,7 +600,7 @@ export default function FarovonHayotPage() {
 
       {/* ── Delete Modal ─────────────────────────────────────────────────── */}
       {modal === 'delete' && editItem && (
-        <Modal onClose={() => setModal(null)}>
+        <Modal title="" onClose={() => setModal(null)}>
           <div style={{ padding: '24px', minWidth: 340 }}>
             <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 12px', color: text }}>O'chirishni tasdiqlang</h2>
             <p style={{ fontSize: 13, color: muted, marginBottom: 20 }}>

@@ -1075,7 +1075,7 @@ function JadvalTab({
 
       {/* ── Create / Edit Modal ──────────────────────────────────────────── */}
       {(modal === 'create' || modal === 'edit') && (
-        <Modal onClose={() => setModal(null)}>
+        <Modal title="" onClose={() => setModal(null)}>
           <div style={{ padding: 24, minWidth: 360 }}>
             <div className="flex items-center justify-between mb-4">
               <h2 className={`text-sm font-bold ${txt}`}>
@@ -1165,7 +1165,7 @@ function JadvalTab({
 
       {/* ── Delete Modal ─────────────────────────────────────────────────── */}
       {modal === 'delete' && editItem && (
-        <Modal onClose={() => setModal(null)}>
+        <Modal title="" onClose={() => setModal(null)}>
           <div style={{ padding: 24, minWidth: 320 }}>
             <h2 className={`text-sm font-bold mb-3 ${txt}`}>O'chirishni tasdiqlang</h2>
             <p className={`text-xs mb-4 ${sub}`}>
@@ -1568,11 +1568,11 @@ function KameraGazTab({ dark, card, txt, sub, divider }: {
                       ? 'ring-1'
                       : (dark ? 'hover:bg-white/5' : 'hover:bg-slate-50')
                   }`}
-                  style={selectedId === s.id ? {
+                  style={selectedId === s.id ? ({
                     background: cfg.color + '18',
                     outlineColor: cfg.color + '55',
-                    ringColor: cfg.color,
-                  } : {}}
+                    '--tw-ring-color': cfg.color,
+                  } as React.CSSProperties) : {}}
                 >
                   <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cfg.color }} />
                   <div className="flex-1 min-w-0">
@@ -1622,7 +1622,7 @@ function KameraGazTab({ dark, card, txt, sub, divider }: {
                 className={`backdrop-blur-md border rounded-xl overflow-hidden shadow-sm flex flex-col text-left transition-all ${card} ${
                   isSelected ? 'ring-2' : ''
                 }`}
-                style={isSelected ? { ringColor: '#b45309' } : {}}
+                style={isSelected ? ({ '--tw-ring-color': '#b45309' } as React.CSSProperties) : {}}
               >
                 {/* Camera frame */}
                 <div className="relative flex-1 min-h-[120px]"

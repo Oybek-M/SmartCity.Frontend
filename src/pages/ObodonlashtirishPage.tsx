@@ -1043,7 +1043,7 @@ function LoyihalarTab({ dark, card, txt, sub, divider }: {
           </p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
             <button onClick={() => setModal(null)} style={{ padding: '6px 14px', borderRadius: 6, border: '1px solid #e2e8f0', background: 'none', cursor: 'pointer', fontSize: 13, color: dark ? '#94a3b8' : '#64748b' }}>Bekor</button>
-            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate(editItem.id)}
+            <button disabled={deleteMut.isPending} onClick={() => deleteMut.mutate()}
               style={{ padding: '6px 14px', borderRadius: 6, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontSize: 13 }}>
               {deleteMut.isPending ? "O'chirilmoqda..." : "O'chirish"}
             </button>
