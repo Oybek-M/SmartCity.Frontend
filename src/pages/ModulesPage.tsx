@@ -11,7 +11,7 @@ import {
   Smartphone, FileText, Building2,
   Phone, Heart, Trees, DollarSign,
   ShieldAlert, UserCheck, Trash2, BookOpen, Camera, Car,
-  Navigation, Siren, Stethoscope,
+  Navigation, Siren, Stethoscope, HeartHandshake,
   SlidersHorizontal, EyeOff, Pencil, Plus, RotateCcw,
   Check, ChevronDown,
 } from 'lucide-react'
@@ -122,6 +122,7 @@ const BASE_MODULES: Module[] = [
   { key: 'greenery',   title: 'Obodonlashtirish',     Icon: Trees,        iconColor: '#15803d', iconBg: '#dcfce7', to: '/obodonlashtirish', category: 'social',  groupKey: 'hudud' },
   { key: 'clean',      title: 'Toza hudud',           Icon: Trash2,       iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/toza-hudud',       category: 'social',  groupKey: 'hudud' },
   { key: 'callcenter', title: '24/7 murojaat',        Icon: Phone,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/murojaat', comingSoon: false, category: 'services', groupKey: 'services' },
+  { key: 'noroziKayfiyat', title: 'Norozi kayfiyat', Icon: HeartHandshake, iconColor: '#dc2626', iconBg: '#fee2e2', to: '/norozi-kayfiyat', comingSoon: false, category: 'social', groupKey: 'services' },
   { key: 'mydistrict', title: 'Mening hududim',       Icon: Navigation,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/my-district',      category: 'services', groupKey: 'services' },
   { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/bilim-markazi', comingSoon: false, category: 'services', groupKey: 'services' },
   { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin', groupKey: 'admin' },
