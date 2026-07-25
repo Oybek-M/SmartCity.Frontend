@@ -42,7 +42,7 @@ const ASSIGN_FORM0 = (): AssignForm => ({
   wialonVehicleId: 0, vehicleName: '', mfyId: 0, kun: 0, boshlanish: '', tugash: '', izoh: '',
 })
 
-interface MfyItem { id: number; name: string; district: string }
+interface MfyItem { id: number; name: string; district: string; isActive: boolean }
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const ZONES = [

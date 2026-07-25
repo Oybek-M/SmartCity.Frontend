@@ -7,7 +7,7 @@ import { useModuleConfigStore, type CustomModule } from '../store/moduleConfig'
 import {
   Search, X, LayoutGrid,
   Activity, Sprout, Eye, Wifi,
-  Bell, TrendingUp, Cpu, Users, Archive, Settings, Map,
+  Bell, TrendingUp, Cpu, Users, Archive, Settings, Map, MapPin,
   Smartphone, FileText, Building2,
   Phone, Heart, Trees, DollarSign,
   ShieldAlert, UserCheck, Trash2, BookOpen, Camera, Car,
@@ -126,6 +126,7 @@ const BASE_MODULES: Module[] = [
   { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/bilim-markazi', comingSoon: false, category: 'services', groupKey: 'services' },
   { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin', groupKey: 'admin' },
   { key: 'archive',    title: 'Arxiv',                Icon: Archive,      iconColor: '#4b5563', iconBg: '#f3f4f6', to: '/archive',       adminOnly: true, category: 'admin', groupKey: 'admin' },
+  { key: 'mfyboshqaruv', title: 'MFY boshqaruvi',     Icon: MapPin,       iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/mfy-boshqaruv', adminOnly: true, category: 'admin', groupKey: 'admin' },
   { key: 'navsettings',title: 'Tizim sozlamalari',    Icon: Settings,     iconColor: '#374151', iconBg: '#f3f4f6', to: '/nav-settings',  adminOnly: true, category: 'admin', groupKey: 'settings' },
   { key: 'reports',    title: 'Hisobotlar',           Icon: FileText,     iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/reports',          category: 'admin',    groupKey: 'reports' },
 ]
