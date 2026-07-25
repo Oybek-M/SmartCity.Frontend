@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import Modal from '../components/Modal'
@@ -34,6 +34,7 @@ export default function NoroziKayfiyatPage() {
   const [form, setForm] = useState(emptyForm)
   const [files, setFiles] = useState<File[]>([])
   const [error, setError] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const { data: mfylar = [] } = useQuery({
     queryKey: ['mfylar'],
@@ -60,7 +61,10 @@ export default function NoroziKayfiyatPage() {
       files.forEach(f => fd.append('rasmlar', f))
       return api.post('/norozi-kayfiyat', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
     },
-    onSuccess: () => { invalidate(); setModal(null); setForm(emptyForm); setFiles([]); setError(null) },
+    onSuccess: () => {
+      invalidate(); setModal(null); setForm(emptyForm); setFiles([]); setError(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    },
     onError: (e: unknown) => {
       const err = e as { response?: { data?: { message?: string } } }
       setError(err?.response?.data?.message ?? 'Saqlashda xatolik yuz berdi')
@@ -183,7 +187,7 @@ export default function NoroziKayfiyatPage() {
             </div>
             <div>
               <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">Rasmlar (ko'pi bilan 5 ta)</label>
-              <input type="file" accept="image/jpeg,image/png" multiple onChange={onFilesChange}
+              <input ref={fileInputRef} type="file" accept="image/jpeg,image/png" multiple onChange={onFilesChange}
                 className="w-full text-sm text-slate-600 dark:text-slate-300" />
               {files.length > 0 && (
                 <div className="flex flex-wrap gap-2 mt-2">
@@ -218,7 +222,13 @@ export default function NoroziKayfiyatPage() {
             {selected.rasmlar.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {selected.rasmlar.map((src, i) => (
-                  <img key={i} src={src} alt="" className="w-24 h-24 object-cover rounded-lg border border-slate-200 dark:border-slate-600" />
+                  <img
+                    key={i}
+                    src={src}
+                    alt={`Rasm ${i + 1}`}
+                    onError={e => { e.currentTarget.style.display = 'none' }}
+                    className="w-24 h-24 object-cover rounded-lg border border-slate-200 dark:border-slate-600"
+                  />
                 ))}
               </div>
             )}
