@@ -12,7 +12,7 @@ const empty = { name: '', district: '' }
 export default function MfyBoshqaruvPage() {
   const qc = useQueryClient()
   const { canCreate, canDelete } = usePermission()
-  const [modal, setModal] = useState<'create' | 'edit' | null>(null)
+  const [modal, setModal] = useState<'create' | 'edit' | 'deactivate' | null>(null)
   const [selected, setSelected] = useState<MfyItem | null>(null)
   const [form, setForm] = useState(empty)
   const [error, setError] = useState<string | null>(null)
@@ -149,7 +149,14 @@ export default function MfyBoshqaruvPage() {
                         </button>
                       )}
                       {canDelete && (
-                        <button onClick={() => toggleActiveMut.mutate(m)} className={`p-1.5 rounded-lg transition-colors ${m.isActive ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400'}`} title={m.isActive ? 'Faolsizlantirish' : 'Faollashtirish'}>
+                        <button onClick={() => {
+                          if (m.isActive) {
+                            setSelected(m)
+                            setModal('deactivate')
+                          } else {
+                            toggleActiveMut.mutate(m)
+                          }
+                        }} className={`p-1.5 rounded-lg transition-colors ${m.isActive ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400' : 'bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400'}`} title={m.isActive ? 'Faolsizlantirish' : 'Faollashtirish'}>
                           {m.isActive ? <Ban size={13} /> : <CheckCircle size={13} />}
                         </button>
                       )}
@@ -183,6 +190,29 @@ export default function MfyBoshqaruvPage() {
                 className="flex-1 py-2 text-sm text-white disabled:opacity-50 rounded-lg transition-colors hover:opacity-90"
                 style={{ background: 'linear-gradient(135deg, #1e3a5f, #2d6a9f)', boxShadow: '0 2px 8px rgba(30,58,95,0.25)' }}>
                 {isBusy ? 'Saqlanmoqda...' : 'Saqlash'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {modal === 'deactivate' && selected && (
+        <Modal title="MFYni faolsizlantirish" size="sm" onClose={() => setModal(null)}>
+          <div className="space-y-4">
+            <p className="text-sm text-slate-700 dark:text-slate-300">
+              <strong>{selected.name}</strong> MFYni faolsizlantirishni xohlaysizmi?
+            </p>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setModal(null)} className="flex-1 py-2 text-sm bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors">Bekor</button>
+              <button
+                onClick={() => {
+                  toggleActiveMut.mutate(selected)
+                  setModal(null)
+                }}
+                disabled={toggleActiveMut.isPending}
+                className="flex-1 py-2 text-sm text-white disabled:opacity-50 rounded-lg transition-colors hover:opacity-90 bg-red-600 hover:bg-red-700"
+              >
+                {toggleActiveMut.isPending ? 'Saqlanmoqda...' : 'Faolsizlantirish'}
               </button>
             </div>
           </div>
