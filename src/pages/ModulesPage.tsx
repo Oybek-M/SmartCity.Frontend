@@ -7,11 +7,11 @@ import { useModuleConfigStore, type CustomModule } from '../store/moduleConfig'
 import {
   Search, X, LayoutGrid,
   Activity, Sprout, Eye, Wifi,
-  Bell, TrendingUp, Cpu, Users, Archive, Settings, Map,
+  Bell, TrendingUp, Cpu, Users, Archive, Settings, Map, MapPin,
   Smartphone, FileText, Building2,
   Phone, Heart, Trees, DollarSign,
   ShieldAlert, UserCheck, Trash2, BookOpen, Camera, Car,
-  Navigation, Siren, Stethoscope,
+  Navigation, Siren, Stethoscope, HeartHandshake,
   SlidersHorizontal, EyeOff, Pencil, Plus, RotateCcw,
   Check, ChevronDown,
 } from 'lucide-react'
@@ -122,10 +122,12 @@ const BASE_MODULES: Module[] = [
   { key: 'greenery',   title: 'Obodonlashtirish',     Icon: Trees,        iconColor: '#15803d', iconBg: '#dcfce7', to: '/obodonlashtirish', category: 'social',  groupKey: 'hudud' },
   { key: 'clean',      title: 'Toza hudud',           Icon: Trash2,       iconColor: '#0f766e', iconBg: '#ccfbf1', to: '/toza-hudud',       category: 'social',  groupKey: 'hudud' },
   { key: 'callcenter', title: '24/7 murojaat',        Icon: Phone,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/murojaat', comingSoon: false, category: 'services', groupKey: 'services' },
+  { key: 'noroziKayfiyat', title: 'Norozi kayfiyat', Icon: HeartHandshake, iconColor: '#dc2626', iconBg: '#fee2e2', to: '/norozi-kayfiyat', comingSoon: false, category: 'social', groupKey: 'services' },
   { key: 'mydistrict', title: 'Mening hududim',       Icon: Navigation,   iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/my-district',      category: 'services', groupKey: 'services' },
   { key: 'knowledge',  title: 'Bilim markazi',        Icon: BookOpen,     iconColor: '#1d4ed8', iconBg: '#dbeafe', to: '/bilim-markazi', comingSoon: false, category: 'services', groupKey: 'services' },
   { key: 'users',      title: 'Foydalanuvchilar',     Icon: Users,        iconColor: '#1e3a5f', iconBg: '#dbeafe', to: '/users',        adminOnly: true, category: 'admin', groupKey: 'admin' },
   { key: 'archive',    title: 'Arxiv',                Icon: Archive,      iconColor: '#4b5563', iconBg: '#f3f4f6', to: '/archive',       adminOnly: true, category: 'admin', groupKey: 'admin' },
+  { key: 'mfyboshqaruv', title: 'MFY boshqaruvi',     Icon: MapPin,       iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/mfy-boshqaruv', adminOnly: true, category: 'admin', groupKey: 'admin' },
   { key: 'navsettings',title: 'Tizim sozlamalari',    Icon: Settings,     iconColor: '#374151', iconBg: '#f3f4f6', to: '/nav-settings',  adminOnly: true, category: 'admin', groupKey: 'settings' },
   { key: 'reports',    title: 'Hisobotlar',           Icon: FileText,     iconColor: '#0369a1', iconBg: '#e0f2fe', to: '/reports',          category: 'admin',    groupKey: 'reports' },
 ]

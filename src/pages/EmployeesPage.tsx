@@ -60,7 +60,7 @@ interface Stats {
   byDepartment: { department: string; count: number }[]
 }
 
-type EmpForm = { orgId: number; fullName: string; position: string; department: string; birthDate: string; address: string; phoneNumber: string }
+type EmpForm = { orgId: number; fullName: string; position: string; department: string; birthDate: string | null; address: string; phoneNumber: string }
 const EMPFORM0: EmpForm = { orgId: 0, fullName: '', position: '', department: '', birthDate: '', address: '', phoneNumber: '' }
 
 function calcAge(birthDate?: string) {

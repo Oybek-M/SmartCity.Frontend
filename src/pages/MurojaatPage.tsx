@@ -34,7 +34,7 @@ interface Murojaat {
   deadline: string | null
 }
 
-interface MfyItem { id: number; name: string; district: string }
+interface MfyItem { id: number; name: string; district: string; isActive: boolean }
 interface OrgLookup { id: number; name: string }
 
 interface MurojaatStats {

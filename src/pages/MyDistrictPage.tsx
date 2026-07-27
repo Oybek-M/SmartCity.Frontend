@@ -78,7 +78,7 @@ const DISTRICT_ORDER = Object.keys(DISTRICT_COLORS)
 // GeoJSON'da chegara topilmagan tumanlar uchun taxminiy markaz nuqtasi
 const FALLBACK_POINTS: Record<string, [number, number]> = {}
 
-interface MfyItem { id: number; name: string; district: string }
+interface MfyItem { id: number; name: string; district: string; isActive: boolean }
 interface DistrictInfo { name: string; color: string; mfyCount: number }
 interface GeoFeature { type: 'Feature'; properties: { district: string | null }; geometry: any }
 interface GeoCollection { type: 'FeatureCollection'; features: GeoFeature[] }
