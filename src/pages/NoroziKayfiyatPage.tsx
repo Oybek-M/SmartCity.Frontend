@@ -28,6 +28,8 @@ export default function NoroziKayfiyatPage() {
   const { canCreate, canDelete } = usePermission()
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
+  const [tuman, setTuman] = useState('')
+  const [mfyFilter, setMfyFilter] = useState('')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
   const [modal, setModal] = useState<'create' | 'view' | 'delete' | null>(null)
   const [selected, setSelected] = useState<FuqaroYordamItem | null>(null)
@@ -42,11 +44,21 @@ export default function NoroziKayfiyatPage() {
   })
 
   const { data, isLoading } = useQuery({
-    queryKey: ['norozi-kayfiyat', page, search, sortDir],
+    queryKey: ['norozi-kayfiyat', page, search, tuman, mfyFilter, sortDir],
     queryFn: () => api.get<PagedResult<FuqaroYordamItem>>('/norozi-kayfiyat', {
-      params: { page, pageSize: 20, search: search || undefined, sort: 'ismFamiliya', dir: sortDir }
+      params: {
+        page, pageSize: 20,
+        search: search || undefined,
+        tuman: tuman || undefined,
+        mfy: mfyFilter || undefined,
+        sort: 'ismFamiliya', dir: sortDir,
+      }
     }).then(r => r.data),
   })
+
+  // Tuman ro'yxati mfylar'dan chiqariladi; MFY ro'yxati tanlangan tumanga qarab filtrlanadi
+  const tumanlar = [...new Set(mfylar.map(m => m.district))].sort()
+  const mfyOptionsForFilter = tuman ? mfylar.filter(m => m.district === tuman) : mfylar
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['norozi-kayfiyat'] })
 
@@ -118,6 +130,22 @@ export default function NoroziKayfiyatPage() {
               className="w-full bg-slate-50/80 dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg pl-9 pr-8 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-blue-400"
             />
           </div>
+          <select
+            value={tuman}
+            onChange={e => { setTuman(e.target.value); setMfyFilter(''); setPage(1) }}
+            className="bg-slate-50/80 dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-400"
+          >
+            <option value="">Barcha tumanlar</option>
+            {tumanlar.map(t => <option key={t} value={t}>{t}</option>)}
+          </select>
+          <select
+            value={mfyFilter}
+            onChange={e => { setMfyFilter(e.target.value); setPage(1) }}
+            className="bg-slate-50/80 dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-700 dark:text-slate-200 focus:outline-none focus:border-blue-400"
+          >
+            <option value="">Barcha MFY</option>
+            {mfyOptionsForFilter.map(m => <option key={m.id} value={m.name}>{m.name}</option>)}
+          </select>
           <button
             onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
             className="flex items-center gap-1.5 px-3 py-2 text-sm bg-slate-50/80 dark:bg-slate-700/80 border border-gray-200 dark:border-slate-600 rounded-lg text-slate-700 dark:text-slate-200"

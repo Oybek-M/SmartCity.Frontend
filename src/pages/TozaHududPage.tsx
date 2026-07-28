@@ -42,6 +42,19 @@ const ASSIGN_FORM0 = (): AssignForm => ({
   wialonVehicleId: 0, vehicleName: '', mfyId: 0, kun: 0, boshlanish: '', tugash: '', izoh: '',
 })
 
+// Yaratishda bitta mashinaga bir nechta (kun + MFY) qatorini bir seansda qo'shish uchun
+interface AssignRow {
+  mfyId: number
+  kun: number
+  boshlanish: string
+  tugash: string
+  izoh: string
+}
+
+const ASSIGN_ROW0 = (kun = 0): AssignRow => ({
+  mfyId: 0, kun, boshlanish: '', tugash: '', izoh: '',
+})
+
 interface MfyItem { id: number; name: string; district: string; isActive: boolean }
 
 // ── Static demo data ─────────────────────────────────────────────────────────
@@ -711,6 +724,7 @@ function JadvalTab({
   const [modal, setModal]       = useState<ModalT>(null)
   const [editItem, setEditItem] = useState<VehicleAssignmentDto | null>(null)
   const [form, setForm]         = useState<AssignForm>(ASSIGN_FORM0())
+  const [rows, setRows]         = useState<AssignRow[]>([ASSIGN_ROW0()])
 
   const { data: assignments = [], isLoading } = useQuery<VehicleAssignmentDto[]>({
     queryKey: ['vehicle-assignments'],
@@ -725,13 +739,26 @@ function JadvalTab({
   const invalidate = () => qc.invalidateQueries({ queryKey: ['vehicle-assignments'] })
 
   const createMut = useMutation({
-    mutationFn: (d: AssignForm) => api.post('/vehicle-assignments', d),
+    mutationFn: async (payload: { wialonVehicleId: number; vehicleName: string; rows: AssignRow[] }) => {
+      for (const r of payload.rows) {
+        await api.post('/vehicle-assignments', {
+          wialonVehicleId: payload.wialonVehicleId,
+          vehicleName: payload.vehicleName,
+          ...r,
+        })
+      }
+    },
     onSuccess: () => { invalidate(); setModal(null) },
   })
   const editMut = useMutation({
     mutationFn: (d: AssignForm & { id: number }) => api.put(`/vehicle-assignments/${d.id}`, d),
     onSuccess: () => { invalidate(); setModal(null) },
   })
+
+  const addRow    = () => setRows(rs => [...rs, ASSIGN_ROW0(selectedKun)])
+  const removeRow = (idx: number) => setRows(rs => rs.length > 1 ? rs.filter((_, i) => i !== idx) : rs)
+  const updateRow = (idx: number, patch: Partial<AssignRow>) =>
+    setRows(rs => rs.map((r, i) => i === idx ? { ...r, ...patch } : r))
   const deleteMut = useMutation({
     mutationFn: (id: number) => api.delete(`/vehicle-assignments/${id}`),
     onSuccess: () => { invalidate(); setModal(null) },
@@ -748,6 +775,7 @@ function JadvalTab({
   const openCreate = (vehicleId?: number) => {
     const v = vehicles.find(x => x.id === (vehicleId ?? selectedVehicleId))
     setForm({ ...ASSIGN_FORM0(), wialonVehicleId: v?.id ?? 0, vehicleName: v?.name ?? '', kun: selectedKun })
+    setRows([ASSIGN_ROW0(selectedKun)])
     setEditItem(null)
     setModal('create')
   }
@@ -1076,82 +1104,162 @@ function JadvalTab({
       {/* ── Create / Edit Modal ──────────────────────────────────────────── */}
       {(modal === 'create' || modal === 'edit') && (
         <Modal title="" onClose={() => setModal(null)}>
-          <div style={{ padding: 24, minWidth: 360 }}>
+          <div style={{ padding: 24, minWidth: 400 }}>
             <div className="flex items-center justify-between mb-4">
               <h2 className={`text-sm font-bold ${txt}`}>
                 {modal === 'create' ? 'Yangi tayinlash' : 'Tayinlashni tahrirlash'}
               </h2>
               <button onClick={() => setModal(null)} className={sub}><X size={16} /></button>
             </div>
-            <div className="grid gap-3">
-              <div>
-                <label className={`text-xs block mb-1 ${sub}`}>Mashina *</label>
-                {modal === 'create' ? (
-                  <select value={form.wialonVehicleId || ''}
-                    onChange={e => {
-                      const v = vehicles.find(x => x.id === +e.target.value)
-                      setForm(f => ({ ...f, wialonVehicleId: v?.id ?? 0, vehicleName: v?.name ?? '' }))
-                    }}
-                    className={inputCls} style={inputStyle}>
-                    <option value="">— tanlang —</option>
-                    {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
-                  </select>
-                ) : (
-                  <div className={`text-sm font-semibold ${txt}`}>{form.vehicleName}</div>
-                )}
-              </div>
-              <div>
-                <label className={`text-xs block mb-1 ${sub}`}>MFY (mahalla) *</label>
-                <select value={form.mfyId || ''}
-                  onChange={e => setForm(f => ({ ...f, mfyId: +e.target.value }))}
+
+            <div>
+              <label className={`text-xs block mb-1 ${sub}`}>Mashina *</label>
+              {modal === 'create' ? (
+                <select value={form.wialonVehicleId || ''}
+                  onChange={e => {
+                    const v = vehicles.find(x => x.id === +e.target.value)
+                    setForm(f => ({ ...f, wialonVehicleId: v?.id ?? 0, vehicleName: v?.name ?? '' }))
+                  }}
                   className={inputCls} style={inputStyle}>
                   <option value="">— tanlang —</option>
-                  {mfylar.map(m => <option key={m.id} value={m.id}>{m.name} — {m.district}</option>)}
+                  {vehicles.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
-              </div>
-              <div>
-                <label className={`text-xs block mb-1 ${sub}`}>Kun *</label>
-                <div className="flex gap-1 flex-wrap">
-                  {WEEK_DAYS_FULL.map((d, i) => (
-                    <button key={d} type="button" onClick={() => setForm(f => ({ ...f, kun: i }))}
-                      className="text-xs px-2.5 py-1 rounded-lg font-semibold transition-all"
-                      style={{
-                        background: form.kun === i ? '#7c3aed' : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
-                        color: form.kun === i ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
-                      }}>{d}</button>
-                  ))}
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={`text-xs block mb-1 ${sub}`}>Boshlanish *</label>
-                  <input type="time" value={form.boshlanish}
-                    onChange={e => setForm(f => ({ ...f, boshlanish: e.target.value }))}
-                    className={inputCls} style={inputStyle} />
-                </div>
-                <div>
-                  <label className={`text-xs block mb-1 ${sub}`}>Tugash *</label>
-                  <input type="time" value={form.tugash}
-                    onChange={e => setForm(f => ({ ...f, tugash: e.target.value }))}
-                    className={inputCls} style={inputStyle} />
-                </div>
-              </div>
-              <div>
-                <label className={`text-xs block mb-1 ${sub}`}>Izoh</label>
-                <textarea value={form.izoh} rows={2}
-                  onChange={e => setForm(f => ({ ...f, izoh: e.target.value }))}
-                  className={inputCls} style={{ ...inputStyle, resize: 'vertical' }} />
-              </div>
+              ) : (
+                <div className={`text-sm font-semibold ${txt}`}>{form.vehicleName}</div>
+              )}
             </div>
+
+            {modal === 'create' ? (
+              /* ── CREATE: bitta mashinaga bir nechta (kun + MFY) qatorini bir seansda qo'shish ── */
+              <div className="flex flex-col gap-3 mt-3">
+                {rows.map((row, idx) => (
+                  <div key={idx} className="rounded-lg border p-3 relative"
+                    style={{ borderColor: dark ? 'rgba(255,255,255,0.1)' : '#e2e8f0', background: dark ? 'rgba(255,255,255,0.02)' : 'rgba(0,0,0,0.015)' }}>
+                    {rows.length > 1 && (
+                      <button type="button" onClick={() => removeRow(idx)}
+                        className="absolute top-2 right-2 text-red-500 hover:text-red-600">
+                        <X size={14} />
+                      </button>
+                    )}
+                    <div className={`text-xs font-semibold mb-2 ${sub}`}>{idx + 1}-qator</div>
+                    <div className="grid gap-2.5">
+                      <div>
+                        <label className={`text-xs block mb-1 ${sub}`}>MFY (mahalla) *</label>
+                        <select value={row.mfyId || ''}
+                          onChange={e => updateRow(idx, { mfyId: +e.target.value })}
+                          className={inputCls} style={inputStyle}>
+                          <option value="">— tanlang —</option>
+                          {mfylar.map(m => <option key={m.id} value={m.id}>{m.name} — {m.district}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className={`text-xs block mb-1 ${sub}`}>Kun *</label>
+                        <div className="flex gap-1 flex-wrap">
+                          {WEEK_DAYS_FULL.map((d, i) => (
+                            <button key={d} type="button" onClick={() => updateRow(idx, { kun: i })}
+                              className="text-xs px-2.5 py-1 rounded-lg font-semibold transition-all"
+                              style={{
+                                background: row.kun === i ? '#7c3aed' : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                                color: row.kun === i ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                              }}>{d}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className={`text-xs block mb-1 ${sub}`}>Boshlanish *</label>
+                          <input type="time" value={row.boshlanish}
+                            onChange={e => updateRow(idx, { boshlanish: e.target.value })}
+                            className={inputCls} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label className={`text-xs block mb-1 ${sub}`}>Tugash *</label>
+                          <input type="time" value={row.tugash}
+                            onChange={e => updateRow(idx, { tugash: e.target.value })}
+                            className={inputCls} style={inputStyle} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className={`text-xs block mb-1 ${sub}`}>Izoh</label>
+                        <textarea value={row.izoh} rows={2}
+                          onChange={e => updateRow(idx, { izoh: e.target.value })}
+                          className={inputCls} style={{ ...inputStyle, resize: 'vertical' }} />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                <button type="button" onClick={addRow}
+                  className="flex items-center justify-center gap-1.5 text-xs py-2 rounded-lg font-semibold border border-dashed"
+                  style={{
+                    borderColor: dark ? 'rgba(124,58,237,0.4)' : 'rgba(124,58,237,0.3)',
+                    color: '#7c3aed',
+                  }}>
+                  <Plus size={12} /> Yana qator qo'shish (boshqa kun / MFY)
+                </button>
+              </div>
+            ) : (
+              /* ── EDIT: bitta yozuvni tahrirlash ── */
+              <div className="grid gap-3 mt-3">
+                <div>
+                  <label className={`text-xs block mb-1 ${sub}`}>MFY (mahalla) *</label>
+                  <select value={form.mfyId || ''}
+                    onChange={e => setForm(f => ({ ...f, mfyId: +e.target.value }))}
+                    className={inputCls} style={inputStyle}>
+                    <option value="">— tanlang —</option>
+                    {mfylar.map(m => <option key={m.id} value={m.id}>{m.name} — {m.district}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className={`text-xs block mb-1 ${sub}`}>Kun *</label>
+                  <div className="flex gap-1 flex-wrap">
+                    {WEEK_DAYS_FULL.map((d, i) => (
+                      <button key={d} type="button" onClick={() => setForm(f => ({ ...f, kun: i }))}
+                        className="text-xs px-2.5 py-1 rounded-lg font-semibold transition-all"
+                        style={{
+                          background: form.kun === i ? '#7c3aed' : (dark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)'),
+                          color: form.kun === i ? '#fff' : (dark ? '#94a3b8' : '#64748b'),
+                        }}>{d}</button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={`text-xs block mb-1 ${sub}`}>Boshlanish *</label>
+                    <input type="time" value={form.boshlanish}
+                      onChange={e => setForm(f => ({ ...f, boshlanish: e.target.value }))}
+                      className={inputCls} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label className={`text-xs block mb-1 ${sub}`}>Tugash *</label>
+                    <input type="time" value={form.tugash}
+                      onChange={e => setForm(f => ({ ...f, tugash: e.target.value }))}
+                      className={inputCls} style={inputStyle} />
+                  </div>
+                </div>
+                <div>
+                  <label className={`text-xs block mb-1 ${sub}`}>Izoh</label>
+                  <textarea value={form.izoh} rows={2}
+                    onChange={e => setForm(f => ({ ...f, izoh: e.target.value }))}
+                    className={inputCls} style={{ ...inputStyle, resize: 'vertical' }} />
+                </div>
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 mt-5">
               <button onClick={() => setModal(null)}
                 className={`text-xs px-3 py-1.5 rounded-lg border ${sub}`}
                 style={{ borderColor: dark ? 'rgba(255,255,255,0.15)' : '#e2e8f0' }}>Bekor</button>
               <button
                 onClick={() => {
-                  if (!form.wialonVehicleId || !form.mfyId || !form.boshlanish || !form.tugash) return
-                  if (modal === 'create') createMut.mutate(form)
-                  else if (editItem) editMut.mutate({ ...form, id: editItem.id })
+                  if (modal === 'create') {
+                    if (!form.wialonVehicleId) return
+                    const valid = rows.every(r => r.mfyId && r.boshlanish && r.tugash)
+                    if (!valid) return
+                    createMut.mutate({ wialonVehicleId: form.wialonVehicleId, vehicleName: form.vehicleName, rows })
+                  } else if (editItem) {
+                    if (!form.mfyId || !form.boshlanish || !form.tugash) return
+                    editMut.mutate({ ...form, id: editItem.id })
+                  }
                 }}
                 disabled={createMut.isPending || editMut.isPending}
                 className="text-xs px-4 py-1.5 rounded-lg font-semibold text-white disabled:opacity-50"
