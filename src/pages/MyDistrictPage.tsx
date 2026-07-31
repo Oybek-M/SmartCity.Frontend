@@ -82,8 +82,15 @@ interface MfyItem { id: number; name: string; district: string; isActive: boolea
 interface DistrictInfo { name: string; color: string; mfyCount: number }
 interface GeoFeature { type: 'Feature'; properties: { district: string | null }; geometry: any }
 interface GeoCollection { type: 'FeatureCollection'; features: GeoFeature[] }
-interface MfyGeoFeature { type: 'Feature'; properties: { n: string; d: string }; geometry: any }
+interface MfyGeoFeature { type: 'Feature'; properties: { n: string; d: string; dc?: string }; geometry: any }
 interface MfyGeoCollection { type: 'FeatureCollection'; features: MfyGeoFeature[] }
+
+// ── Helper functions ────────────────────────────────────────────────────────
+function districtCodeFor(mg: MfyGeoCollection | null, districtName: string | null): string | null {
+  if (!mg || !districtName) return null
+  const f = mg.features.find(f => f.properties.d === districtName)
+  return f?.properties.dc ?? null
+}
 
 // ── Leaflet Map Component ─────────────────────────────────────────────────────
 function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }: {
@@ -98,8 +105,43 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
   const mapRef   = useRef<any>(null)
   const layerRef = useRef<any>(null)
   const mfyLayerRef = useRef<any>(null)
+  const streetsLayerRef = useRef<any>(null)
+  const selectedStreetRef = useRef<any>(null)
+  const loadedStreetDcRef = useRef<Set<string>>(new Set())
   const stateRef = useRef({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy })
   stateRef.current = { districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }
+
+  function drawStreets(dc: string) {
+    const L = (window as any).L
+    const map = mapRef.current
+    if (!L || !map) return
+    const streetData = (window as any).STREET_GEO?.[dc]
+    if (!streetData) return
+
+    if (streetsLayerRef.current) { map.removeLayer(streetsLayerRef.current); streetsLayerRef.current = null }
+    selectedStreetRef.current = null
+
+    const group = L.layerGroup()
+    Object.keys(streetData).forEach(streetId => {
+      const paths: [number, number][][] = streetData[streetId]
+      paths.forEach(path => {
+        const latlngs = path.map(([lon, lat]: [number, number]) => [lat, lon])
+        const line = L.polyline(latlngs, { color: '#94a3b8', weight: 1.5, opacity: 0.6 })
+        line.bindTooltip("Nomsiz ko'cha", { sticky: true })
+        line.on('click', (e: any) => {
+          if (e.originalEvent) L.DomEvent.stopPropagation(e)
+          if (selectedStreetRef.current && selectedStreetRef.current !== line) {
+            selectedStreetRef.current.setStyle({ color: '#94a3b8', weight: 1.5, opacity: 0.6 })
+          }
+          line.setStyle({ color: '#f59e0b', weight: 4, opacity: 1 })
+          selectedStreetRef.current = line
+        })
+        line.addTo(group)
+      })
+    })
+    group.addTo(map)
+    streetsLayerRef.current = group
+  }
 
   function render() {
     const L = (window as any).L
@@ -172,6 +214,28 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
         map.fitBounds(mfyLayer.getBounds(), { padding: [40, 40], maxZoom: 15 })
       }
     }
+
+    // Ko'chalarni yuklash va chizish (tuman tanlanganda)
+    if (sel) {
+      const dc = districtCodeFor(mg, sel)
+      if (dc) {
+        if ((window as any).STREET_GEO?.[dc]) {
+          drawStreets(dc)
+        } else if (!loadedStreetDcRef.current.has(dc)) {
+          loadedStreetDcRef.current.add(dc)
+          ;(window as any).onStreetsLoaded = (loadedDc: string) => {
+            const currentDc = districtCodeFor(stateRef.current.mfyGeo, stateRef.current.selectedDistrict)
+            if (currentDc === loadedDc) drawStreets(loadedDc)
+          }
+          const script = document.createElement('script')
+          script.src = `/geojson/streets/streets_d_${dc}.js`
+          document.body.appendChild(script)
+        }
+      }
+    } else {
+      if (streetsLayerRef.current) { map.removeLayer(streetsLayerRef.current); streetsLayerRef.current = null }
+      selectedStreetRef.current = null
+    }
   }
 
   useEffect(() => {
@@ -230,7 +294,7 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
     }
 
     return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null; mfyLayerRef.current = null }
+      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null; mfyLayerRef.current = null; streetsLayerRef.current = null; selectedStreetRef.current = null }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
