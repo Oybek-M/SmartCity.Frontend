@@ -230,7 +230,7 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
     }
 
     return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null }
+      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null; mfyLayerRef.current = null }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
