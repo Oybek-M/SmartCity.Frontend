@@ -121,12 +121,13 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
     if (streetsLayerRef.current) { map.removeLayer(streetsLayerRef.current); streetsLayerRef.current = null }
     selectedStreetRef.current = null
 
+    const renderer = L.canvas({ padding: 0.5 })
     const group = L.layerGroup()
     Object.keys(streetData).forEach(streetId => {
       const paths: [number, number][][] = streetData[streetId]
       paths.forEach(path => {
         const latlngs = path.map(([lon, lat]: [number, number]) => [lat, lon])
-        const line = L.polyline(latlngs, { color: '#94a3b8', weight: 1.5, opacity: 0.6 })
+        const line = L.polyline(latlngs, { renderer, color: '#94a3b8', weight: 1.5, opacity: 0.6 })
         line.bindTooltip("Nomsiz ko'cha", { sticky: true })
         line.on('click', (e: any) => {
           if (e.originalEvent) L.DomEvent.stopPropagation(e)
@@ -229,6 +230,12 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, se
           }
           const script = document.createElement('script')
           script.src = `/geojson/streets/streets_d_${dc}.js`
+          script.onload = () => { document.body.removeChild(script) }
+          script.onerror = () => {
+            loadedStreetDcRef.current.delete(dc)
+            document.body.removeChild(script)
+            console.error(`Ko'cha ma'lumotlari yuklanmadi: tuman kodi ${dc}`)
+          }
           document.body.appendChild(script)
         }
       }
