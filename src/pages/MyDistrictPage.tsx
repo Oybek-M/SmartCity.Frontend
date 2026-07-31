@@ -82,25 +82,30 @@ interface MfyItem { id: number; name: string; district: string; isActive: boolea
 interface DistrictInfo { name: string; color: string; mfyCount: number }
 interface GeoFeature { type: 'Feature'; properties: { district: string | null }; geometry: any }
 interface GeoCollection { type: 'FeatureCollection'; features: GeoFeature[] }
+interface MfyGeoFeature { type: 'Feature'; properties: { n: string; d: string }; geometry: any }
+interface MfyGeoCollection { type: 'FeatureCollection'; features: MfyGeoFeature[] }
 
 // ── Leaflet Map Component ─────────────────────────────────────────────────────
-function TumanlarXarita({ districts, geo, selectedDistrict, onSelect }: {
+function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }: {
   districts: DistrictInfo[]
   geo: GeoCollection | null
   selectedDistrict: string | null
   onSelect: (name: string) => void
+  mfyGeo: MfyGeoCollection | null
+  selectedMfy: { name: string; district: string } | null
 }) {
   const ref      = useRef<HTMLDivElement>(null)
   const mapRef   = useRef<any>(null)
   const layerRef = useRef<any>(null)
-  const stateRef = useRef({ districts, geo, selectedDistrict, onSelect })
-  stateRef.current = { districts, geo, selectedDistrict, onSelect }
+  const mfyLayerRef = useRef<any>(null)
+  const stateRef = useRef({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy })
+  stateRef.current = { districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }
 
   function render() {
     const L = (window as any).L
     const map = mapRef.current
     if (!L || !map) return
-    const { districts: ds, geo: g, selectedDistrict: sel, onSelect: select } = stateRef.current
+    const { districts: ds, geo: g, selectedDistrict: sel, onSelect: select, mfyGeo: mg, selectedMfy: selMfy } = stateRef.current
 
     if (layerRef.current) { map.removeLayer(layerRef.current); layerRef.current = null }
     const group = L.layerGroup()
@@ -145,6 +150,28 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect }: {
       const all = L.geoJSON(g as any)
       map.fitBounds(all.getBounds(), { padding: [10, 10] })
     }
+
+    // MFY poligonini ajratish
+    if (mfyLayerRef.current) { map.removeLayer(mfyLayerRef.current); mfyLayerRef.current = null }
+    if (selMfy && mg) {
+      const mfyFeat = mg.features.find(f => f.properties.n === selMfy.name && f.properties.d === selMfy.district)
+      if (mfyFeat) {
+        const mfyLayer = L.geoJSON(mfyFeat as any, {
+          className: 'mfy-highlight-poligon',
+          style: () => ({
+            color: '#f59e0b',
+            weight: 3,
+            fillColor: '#f59e0b',
+            fillOpacity: 0.45,
+          }),
+        })
+        mfyLayer.bindTooltip(selMfy.name, { sticky: true, className: 'leaflet-tuman-label' })
+        mfyLayer.addTo(map)
+        mfyLayer.bringToFront()
+        mfyLayerRef.current = mfyLayer
+        map.fitBounds(mfyLayer.getBounds(), { padding: [40, 40], maxZoom: 15 })
+      }
+    }
   }
 
   useEffect(() => {
@@ -156,6 +183,17 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect }: {
       link.rel = 'stylesheet'
       link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
       document.head.appendChild(link)
+    }
+
+    if (!document.getElementById('mfy-highlight-style')) {
+      const style = document.createElement('style')
+      style.id = 'mfy-highlight-style'
+      style.textContent = `
+        .mfy-highlight-poligon path {
+          filter: drop-shadow(0 4px 6px rgba(245, 158, 11, 0.45));
+        }
+      `
+      document.head.appendChild(style)
     }
 
     function init() {
@@ -198,7 +236,7 @@ function TumanlarXarita({ districts, geo, selectedDistrict, onSelect }: {
   }, [])
 
   // Ma'lumot yoki tanlov o'zgarganda qayta chizish
-  useEffect(() => { render() }, [districts, geo, selectedDistrict])
+  useEffect(() => { render() }, [districts, geo, selectedDistrict, mfyGeo, selectedMfy])
 
   return <div ref={ref} style={{ width: '100%', height: '100%' }} />
 }
@@ -237,6 +275,12 @@ export default function MyDistrictPage() {
     staleTime: Infinity,
   })
 
+  const { data: mfyGeo = null } = useQuery<MfyGeoCollection>({
+    queryKey: ['geo-andijon-mahallalar'],
+    queryFn: () => fetch('/geojson/andijon_mahallas.geojson').then(r => r.json()),
+    staleTime: Infinity,
+  })
+
   const districts: DistrictInfo[] = DISTRICT_ORDER.map(name => ({
     name,
     color: DISTRICT_COLORS[name],
@@ -245,6 +289,7 @@ export default function MyDistrictPage() {
 
   const selectedTuman = districts.find(d => d.name === selectedDistrict) ?? null
   const selectedMfylar = selectedDistrict ? mfylar.filter(m => m.district === selectedDistrict) : []
+  const selectedMfy = selectedMfyId ? (mfylar.find(m => m.id === selectedMfyId) ?? null) : null
 
   const selectDistrict = (name: string | null) => {
     setSelectedDistrict(name)
@@ -381,6 +426,8 @@ export default function MyDistrictPage() {
                 geo={geo}
                 selectedDistrict={selectedDistrict}
                 onSelect={name => selectDistrict(name === selectedDistrict ? null : name)}
+                mfyGeo={mfyGeo}
+                selectedMfy={selectedMfy}
               />
             </div>
             {/* Tuman ro'yxati — o'ngda */}
