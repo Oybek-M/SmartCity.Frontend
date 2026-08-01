@@ -37,8 +37,10 @@ export interface PagedResult<T> {
 export interface OrgType {
   id: number
   name: string
-  icon: string | null
+  icon: string | null    // backendda nullable — DB'dagi eski yozuvlarda bo'sh bo'lishi mumkin
   color: string | null
+  isCitizenFacing: boolean
+  sector: string
 }
 
 export interface Organization {

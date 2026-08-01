@@ -33,6 +33,7 @@ import AiAssistantPage from './pages/AiAssistantPage'
 import FarovonHayotPage from './pages/FarovonHayotPage'
 import MfyBoshqaruvPage from './pages/MfyBoshqaruvPage'
 import NoroziKayfiyatPage from './pages/NoroziKayfiyatPage'
+import OrgTypesPage from './pages/OrgTypesPage'
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -112,6 +113,14 @@ export default function App() {
               element={
                 <ProtectedRoute roles={adminRoles}>
                   <WialonSettingsPage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="settings/org-types"
+              element={
+                <ProtectedRoute roles={adminRoles}>
+                  <OrgTypesPage />
                 </ProtectedRoute>
               }
             />
