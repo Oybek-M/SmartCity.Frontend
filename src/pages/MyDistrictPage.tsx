@@ -474,31 +474,13 @@ export default function MyDistrictPage() {
         </div>
       </div>
 
-      {/* ── Xarita va panel: asosiy ko'rinish ─────────────────────────── */}
-      {/* Qat'iy balandlik — flex-1 ishlatilmaydi, chunki ostidagi bloklar
-          (statistika, yangiliklar) uni nolga siqib qo'yardi */}
-      <div className="flex gap-4 p-4 flex-shrink-0"
-        style={{ height: 'calc(100vh - 210px)', minHeight: 460 }}>
-        {/* Xarita bloki — chapda, katta */}
-        <div className="flex-1 backdrop-blur-md rounded-2xl shadow-sm overflow-hidden"
+      {/* ── Xarita va panel: to'liq kenglik bilan floating panel ─────────────────────────── */}
+      <div className="relative flex-shrink-0"
+        style={{ height: 'calc(100vh - 150px)', minHeight: 520, padding: 16 }}>
+        {/* Xarita bloki — to'liq ekranda */}
+        <div className="absolute inset-4 rounded-2xl shadow-sm overflow-hidden backdrop-blur-md"
           style={{ background: cardBg, border: `1px solid ${border}` }}>
-          <div className="flex items-center justify-between px-4 py-3 border-b"
-            style={{ borderColor: dark ? 'rgba(100,140,200,0.12)' : 'rgba(0,0,0,0.06)' }}>
-            <div className="flex items-center gap-2">
-              <Map size={16} style={{ color: '#1e40af' }} />
-              <span className="font-semibold text-sm" style={{ color: dark ? '#e2e8f0' : '#1e293b' }}>
-                Andijon viloyati
-              </span>
-            </div>
-            {selectedTuman && (
-              <button onClick={() => selectDistrict(null)}
-                className="text-xs px-2 py-1 rounded-lg"
-                style={{ background: dark ? 'rgba(255,255,255,0.06)' : '#f1f5f9', color: textSecondary }}>
-                ✕ Bekor
-              </button>
-            )}
-          </div>
-          <div style={{ height: 'calc(100% - 44px)', width: '100%' }}>
+          <div style={{ height: '100%', width: '100%' }}>
             <TumanlarXarita
               districts={districts}
               geo={geo}
@@ -510,21 +492,31 @@ export default function MyDistrictPage() {
           </div>
         </div>
 
-        {/* O'ng panel — tuman va MFY ro'yxati */}
-        <div className="w-80 flex-shrink-0 backdrop-blur-md rounded-2xl shadow-sm overflow-hidden flex flex-col"
-          style={{ background: cardBg, border: `1px solid ${border}` }}>
+        {/* Chap panel — xarita ustida suzadi */}
+        <div className="absolute top-4 left-4 bottom-4 flex flex-col rounded-xl overflow-hidden"
+          style={{
+            width: 360,
+            zIndex: 1000,
+            background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+            backdropFilter: 'blur(8px)',
+            border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+            boxShadow: dark ? '0 6px 24px rgba(0,0,0,.45)' : '0 6px 24px rgba(0,0,0,.12)',
+          }}>
           {!selectedTuman ? (
             /* Barcha tumanlar ro'yxati */
             <div className="flex flex-col h-full">
               <div className="px-4 py-3 border-b font-semibold text-sm flex-shrink-0"
                 style={{ borderColor: dark ? 'rgba(100,140,200,0.12)' : 'rgba(0,0,0,0.06)', color: dark ? '#e2e8f0' : '#1e293b' }}>
-                Tumanlar ({districts.length})
+                <div>Andijon viloyati</div>
+                <div style={{ fontSize: 11, fontWeight: 400, color: textSecondary, marginTop: 2 }}>
+                  {districts.length} tuman · {mfylar.length} MFY
+                </div>
               </div>
               <div className="flex-1 overflow-y-auto">
                 {districts.map(d => (
                   <button key={d.name}
                     onClick={() => selectDistrict(d.name)}
-                    className="w-full text-left flex items-center gap-2.5 px-4 py-3 border-b transition-colors hover:opacity-80"
+                    className="w-full text-left flex items-center gap-2.5 px-4 py-3 border-b transition-all hover:opacity-80"
                     style={{
                       borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.05)',
                       background: 'transparent'
@@ -550,46 +542,47 @@ export default function MyDistrictPage() {
               <div className="px-4 py-3 border-b flex items-center gap-2 flex-shrink-0"
                 style={{ borderColor: dark ? 'rgba(100,140,200,0.12)' : 'rgba(0,0,0,0.06)' }}>
                 <button onClick={() => selectDistrict(null)}
-                  className="p-1 rounded-lg transition-colors"
-                  style={{ color: textSecondary }}>
+                  className="p-1 rounded-lg transition-colors hover:opacity-70"
+                  style={{ color: selectedTuman.color }}>
                   ← Orqaga
                 </button>
                 <div className="flex-1">
                   <div className="text-xs font-bold" style={{ color: selectedTuman.color }}>
                     {selectedTuman.name}
                   </div>
-                </div>
-              </div>
-
-              {/* Statistika */}
-              <div className="px-4 py-2 border-b space-y-1 flex-shrink-0"
-                style={{ borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.04)' }}>
-                <div style={{ fontSize: 11, color: textSecondary }}>
-                  MFY soni: <span className="font-bold" style={{ color: selectedTuman.color }}>{selectedMfylar.length} ta</span>
-                </div>
-                <div style={{ fontSize: 11, color: textSecondary }}>
-                  Umumiy maydon: <span className="font-bold" style={{ color: selectedTuman.color }}>{totalAreaSelected.toFixed(1)} ga</span>
+                  <div style={{ fontSize: 11, color: textSecondary, marginTop: 2 }}>
+                    {selectedMfylar.length} MFY · {totalAreaSelected.toFixed(1)} ga
+                  </div>
                 </div>
               </div>
 
               {/* Qidiruv va saralash */}
               <div className="px-3 py-2.5 space-y-2 border-b flex-shrink-0"
                 style={{ borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.04)' }}>
-                <input
-                  type="text"
-                  placeholder="Qidirish..."
-                  value={mfySearch}
-                  onChange={(e) => setMfySearch(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '6px 10px',
-                    borderRadius: 8,
-                    fontSize: 12,
-                    border: `1px solid ${dark ? 'rgba(100,140,200,0.2)' : 'rgba(0,0,0,0.1)'}`,
-                    background: dark ? 'rgba(255,255,255,0.05)' : '#f1f5f9',
-                    color: dark ? '#e2e8f0' : '#1e293b',
-                  }}
-                />
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Qidirish..."
+                    value={mfySearch}
+                    onChange={(e) => setMfySearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '6px 10px 6px 28px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      border: `1px solid ${dark ? 'rgba(100,140,200,0.2)' : 'rgba(0,0,0,0.1)'}`,
+                      background: dark ? 'rgba(255,255,255,0.05)' : '#f1f5f9',
+                      color: dark ? '#e2e8f0' : '#1e293b',
+                    }}
+                  />
+                  <svg style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: textSecondary }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  {mfySearch && (
+                    <button onClick={() => setMfySearch('')}
+                      style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: textSecondary, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>
+                      ✕
+                    </button>
+                  )}
+                </div>
                 <div className="flex gap-1">
                   <button
                     onClick={() => setMfySortBy('name')}
@@ -613,10 +606,13 @@ export default function MyDistrictPage() {
               </div>
 
               {/* MFY ro'yxati */}
-              <div className="flex-1 overflow-y-auto">
+              <div className="flex-1 overflow-y-auto" style={{
+                scrollbarWidth: 'thin',
+                scrollbarColor: dark ? 'rgba(100,140,200,0.3) transparent' : 'rgba(0,0,0,0.1) transparent',
+              }}>
                 {filteredAndSorted.length === 0 ? (
-                  <div className="px-4 py-4 text-xs" style={{ color: textSecondary }}>
-                    MFY topilmadi
+                  <div className="px-4 py-8 text-center" style={{ color: textSecondary }}>
+                    <div style={{ fontSize: 12 }}>MFY topilmadi</div>
                   </div>
                 ) : (
                   filteredAndSorted.map(m => {
@@ -624,10 +620,11 @@ export default function MyDistrictPage() {
                     return (
                       <button key={m.id}
                         onClick={() => setSelectedMfyId(m.id === selectedMfyId ? null : m.id)}
-                        className="w-full text-left px-4 py-2.5 border-b transition-colors hover:opacity-80"
+                        className="w-full text-left px-4 py-2.5 border-b transition-all hover:opacity-80"
                         style={{
                           borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.05)',
                           background: m.id === selectedMfyId ? selectedTuman.color + '12' : 'transparent',
+                          borderLeft: m.id === selectedMfyId ? `3px solid ${selectedTuman.color}` : '3px solid transparent',
                         }}>
                         <div className="text-sm font-medium truncate"
                           style={{ color: m.id === selectedMfyId ? selectedTuman.color : (dark ? '#cbd5e1' : '#1e293b') }}>
@@ -644,6 +641,66 @@ export default function MyDistrictPage() {
             </div>
           )}
         </div>
+
+        {/* O'ng yuqorida statistika chiplari */}
+        <div className="absolute top-4 right-4 flex flex-col gap-2" style={{ zIndex: 1000, maxWidth: '300px' }}>
+          <div
+            className="backdrop-blur-md rounded-lg px-4 py-2 text-center shadow-sm"
+            style={{
+              background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+              border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+            <div style={{ fontSize: 20, fontWeight: 800, color: '#1e40af', lineHeight: 1 }}>
+              {selectedDistrict ? selectedMfylar.length : districts.length}
+            </div>
+            <div style={{ fontSize: 10, color: textSecondary, marginTop: 2 }}>
+              {selectedDistrict ? 'MFY' : 'Tuman'}
+            </div>
+          </div>
+          <div
+            className="backdrop-blur-md rounded-lg px-4 py-2 text-center shadow-sm"
+            style={{
+              background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+              border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+            <div style={{ fontSize: 20, fontWeight: 800, color: '#0d9488', lineHeight: 1 }}>
+              {selectedDistrict ? totalAreaSelected.toFixed(1) : mfylar.length}
+            </div>
+            <div style={{ fontSize: 10, color: textSecondary, marginTop: 2 }}>
+              {selectedDistrict ? 'Gektari' : 'MFY'}
+            </div>
+          </div>
+        </div>
+
+        {/* Pastki o'ng burchakda tanlangan MFY info kartochka */}
+        {selectedMfy && (
+          <div className="absolute bottom-4 right-4"
+            style={{
+              zIndex: 1000,
+              background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+              backdropFilter: 'blur(8px)',
+              border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+              boxShadow: dark ? '0 6px 24px rgba(0,0,0,.45)' : '0 6px 24px rgba(0,0,0,.12)',
+              borderRadius: 12,
+              padding: 16,
+              minWidth: 280,
+            }}>
+            <button onClick={() => setSelectedMfyId(null)}
+              style={{ position: 'absolute', top: 8, right: 8, background: 'none', border: 'none', color: textSecondary, fontSize: 16, cursor: 'pointer' }}>
+              ✕
+            </button>
+            <div style={{ fontSize: 14, fontWeight: 700, color: dark ? '#e2e8f0' : '#1e293b', marginBottom: 4 }}>
+              {selectedMfy.name}
+            </div>
+            <div style={{ fontSize: 12, color: textSecondary, marginBottom: 8 }}>
+              {selectedTuman?.name}
+            </div>
+            <div style={{ fontSize: 11, color: dark ? '#cbd5e1' : '#1e293b' }}>
+              <span style={{ color: textSecondary }}>Maydon: </span>
+              <span style={{ fontWeight: 600 }}>{getMfyArea(selectedMfy.name, selectedMfy.district).toFixed(1)} ga</span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ── Stat cards ── */}
