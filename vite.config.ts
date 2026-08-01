@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'path'
 
+// Dev server API manzili — default lokal backend.
+// Production ma'lumotlari bilan test qilish uchun:
+//   $env:VITE_API_TARGET='https://andijan.digital'; npm run dev
+const API_TARGET = process.env.VITE_API_TARGET || 'http://localhost:50965'
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
 
@@ -38,12 +43,12 @@ export default defineConfig({
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://localhost:50965',
+        target: API_TARGET,
         changeOrigin: true,
         secure: false,
       },
       '/hubs': {
-        target: 'http://localhost:50965',
+        target: API_TARGET,
         changeOrigin: true,
         secure: false,
         ws: true,   // SignalR WebSocket uchun zarur

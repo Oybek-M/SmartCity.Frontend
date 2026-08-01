@@ -423,7 +423,7 @@ export default function MyDistrictPage() {
   const border = dark ? 'rgba(100,140,200,0.15)' : 'rgba(255,255,255,0.7)'
 
   return (
-    <div className="flex flex-col" style={{ height: 'calc(100vh - 61px)', background: dark ? '#0f172a' : '#f8fafc' }}>
+    <div className="flex flex-col" style={{ minHeight: 'calc(100vh - 61px)', background: dark ? '#0f172a' : '#f8fafc' }}>
       {/* ── Header ── */}
       <div
         className="backdrop-blur-md px-6 py-4 shadow-sm border-b flex-shrink-0"
@@ -475,7 +475,10 @@ export default function MyDistrictPage() {
       </div>
 
       {/* ── Xarita va panel: asosiy ko'rinish ─────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden gap-4 p-4">
+      {/* Qat'iy balandlik — flex-1 ishlatilmaydi, chunki ostidagi bloklar
+          (statistika, yangiliklar) uni nolga siqib qo'yardi */}
+      <div className="flex gap-4 p-4 flex-shrink-0"
+        style={{ height: 'calc(100vh - 210px)', minHeight: 460 }}>
         {/* Xarita bloki — chapda, katta */}
         <div className="flex-1 backdrop-blur-md rounded-2xl shadow-sm overflow-hidden"
           style={{ background: cardBg, border: `1px solid ${border}` }}>
