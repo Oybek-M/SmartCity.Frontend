@@ -8,6 +8,9 @@ import {
 } from 'lucide-react'
 import { useThemeStore } from '../store/theme'
 import { api } from '../lib/api'
+import TumanlarXaritaGL from '../components/TumanlarXaritaGL'
+import type { BasemapKey, DistrictInfo, GeoCollection, MfyGeoCollection } from '../lib/mapData'
+import { STREET_TYPE_COLORS } from '../lib/mapData'
 
 // ── Static demo data ─────────────────────────────────────────────────────────
 const HUDUD_INFO = {
@@ -75,255 +78,7 @@ const DISTRICT_COLORS: Record<string, string> = {
 }
 const DISTRICT_ORDER = Object.keys(DISTRICT_COLORS)
 
-// Eski tuman-chegara GeoJSON'idagi nomlar yangi kanonik nomlardan farq qiladi
-// andijon-tumanlar.geojson hali eski nomlarni ishlatadi (properties.district)
-const BOUNDARY_ALIAS: Record<string, string> = {
-  'Jalaquduq tumani': "Jalaqudug' tumani",
-  'Marxamat tumani':  'Marhamat tumani',
-  'Xonabod shahar':   'Xonobod tumani',
-}
-
-// Boundary fayli eski nomini -> kanonik nomga aylantirish
-const boundaryName = (canonical: string): string => {
-  return BOUNDARY_ALIAS[canonical] ?? canonical
-}
-
-// GeoJSON'da chegara topilmagan tumanlar uchun taxminiy markaz nuqtasi
-const FALLBACK_POINTS: Record<string, [number, number]> = {}
-
 interface MfyItem { id: number; name: string; district: string; isActive: boolean }
-interface DistrictInfo { name: string; color: string; mfyCount: number }
-interface GeoFeature { type: 'Feature'; properties: { district: string | null }; geometry: any }
-interface GeoCollection { type: 'FeatureCollection'; features: GeoFeature[] }
-interface MfyGeoFeature { type: 'Feature'; properties: { n: string; d: string; dc?: string; a?: number }; geometry: any }
-interface MfyGeoCollection { type: 'FeatureCollection'; features: MfyGeoFeature[] }
-
-// ── Helper functions ────────────────────────────────────────────────────────
-function districtCodeFor(mg: MfyGeoCollection | null, districtName: string | null): string | null {
-  if (!mg || !districtName) return null
-  const f = mg.features.find(f => f.properties.d === districtName)
-  return f?.properties.dc ?? null
-}
-
-// ── Leaflet Map Component ─────────────────────────────────────────────────────
-function TumanlarXarita({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }: {
-  districts: DistrictInfo[]
-  geo: GeoCollection | null
-  selectedDistrict: string | null
-  onSelect: (name: string) => void
-  mfyGeo: MfyGeoCollection | null
-  selectedMfy: { name: string; district: string } | null
-}) {
-  const ref      = useRef<HTMLDivElement>(null)
-  const mapRef   = useRef<any>(null)
-  const layerRef = useRef<any>(null)
-  const mfyLayerRef = useRef<any>(null)
-  const streetsLayerRef = useRef<any>(null)
-  const selectedStreetRef = useRef<any>(null)
-  const loadedStreetDcRef = useRef<Set<string>>(new Set())
-  const stateRef = useRef({ districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy })
-  stateRef.current = { districts, geo, selectedDistrict, onSelect, mfyGeo, selectedMfy }
-
-  function drawStreets(dc: string) {
-    const L = (window as any).L
-    const map = mapRef.current
-    if (!L || !map) return
-    const streetData = (window as any).STREET_GEO?.[dc]
-    if (!streetData) return
-
-    if (streetsLayerRef.current) { map.removeLayer(streetsLayerRef.current); streetsLayerRef.current = null }
-    selectedStreetRef.current = null
-
-    const renderer = L.canvas({ padding: 0.5 })
-    const group = L.layerGroup()
-    Object.keys(streetData).forEach(streetId => {
-      const paths: [number, number][][] = streetData[streetId]
-      paths.forEach(path => {
-        const latlngs = path.map(([lon, lat]: [number, number]) => [lat, lon])
-        const line = L.polyline(latlngs, { renderer, color: '#94a3b8', weight: 1.5, opacity: 0.6 })
-        line.bindTooltip("Nomsiz ko'cha", { sticky: true })
-        line.on('click', (e: any) => {
-          if (e.originalEvent) L.DomEvent.stopPropagation(e)
-          if (selectedStreetRef.current && selectedStreetRef.current !== line) {
-            selectedStreetRef.current.setStyle({ color: '#94a3b8', weight: 1.5, opacity: 0.6 })
-          }
-          line.setStyle({ color: '#f59e0b', weight: 4, opacity: 1 })
-          selectedStreetRef.current = line
-        })
-        line.addTo(group)
-      })
-    })
-    group.addTo(map)
-    streetsLayerRef.current = group
-  }
-
-  function render() {
-    const L = (window as any).L
-    const map = mapRef.current
-    if (!L || !map) return
-    const { districts: ds, geo: g, selectedDistrict: sel, onSelect: select, mfyGeo: mg, selectedMfy: selMfy } = stateRef.current
-
-    if (layerRef.current) { map.removeLayer(layerRef.current); layerRef.current = null }
-    const group = L.layerGroup()
-    const toShow = sel ? ds.filter(d => d.name === sel) : ds
-
-    toShow.forEach(info => {
-      const feat = g?.features.find(f => f.properties.district === boundaryName(info.name))
-      if (feat) {
-        const layer = L.geoJSON(feat as any, {
-          style: () => ({
-            color: info.color,
-            weight: sel ? 3 : 1.5,
-            fillColor: info.color,
-            fillOpacity: sel ? 0.28 : 0.15,
-          }),
-        })
-        layer.bindTooltip(info.name, { sticky: true, className: 'leaflet-tuman-label' })
-        layer.on('click', () => select(info.name))
-        layer.addTo(group)
-      } else if (FALLBACK_POINTS[info.name]) {
-        const circle = L.circleMarker(FALLBACK_POINTS[info.name], {
-          radius: sel ? 18 : 14, fillColor: info.color, color: '#fff', weight: 2.5, fillOpacity: 0.9,
-        })
-        circle.bindTooltip(info.name, { permanent: true, direction: 'top', offset: [0, -16], className: 'leaflet-tuman-label' })
-        circle.on('click', () => select(info.name))
-        circle.addTo(group)
-      }
-    })
-
-    group.addTo(map)
-    layerRef.current = group
-
-    if (sel) {
-      const feat = g?.features.find(f => f.properties.district === boundaryName(sel))
-      if (feat) {
-        const tmp = L.geoJSON(feat as any)
-        map.fitBounds(tmp.getBounds(), { padding: [24, 24] })
-      } else if (FALLBACK_POINTS[sel]) {
-        map.setView(FALLBACK_POINTS[sel], 12, { animate: true })
-      }
-    } else if (g && g.features.length) {
-      const all = L.geoJSON(g as any)
-      map.fitBounds(all.getBounds(), { padding: [10, 10] })
-    }
-
-    // MFY poligonini ajratish
-    if (mfyLayerRef.current) { map.removeLayer(mfyLayerRef.current); mfyLayerRef.current = null }
-    if (selMfy && mg) {
-      const mfyFeat = mg.features.find(f => f.properties.n === selMfy.name && f.properties.d === selMfy.district)
-      if (mfyFeat) {
-        const mfyLayer = L.geoJSON(mfyFeat as any, {
-          className: 'mfy-highlight-poligon',
-          style: () => ({
-            color: '#f59e0b',
-            weight: 3,
-            fillColor: '#f59e0b',
-            fillOpacity: 0.45,
-          }),
-        })
-        mfyLayer.bindTooltip(selMfy.name, { sticky: true, className: 'leaflet-tuman-label' })
-        mfyLayer.addTo(map)
-        mfyLayer.bringToFront()
-        mfyLayerRef.current = mfyLayer
-        map.fitBounds(mfyLayer.getBounds(), { padding: [40, 40], maxZoom: 15 })
-      }
-    }
-
-    // Ko'chalarni yuklash va chizish (tuman tanlanganda)
-    if (sel) {
-      const dc = districtCodeFor(mg, sel)
-      if (dc) {
-        if ((window as any).STREET_GEO?.[dc]) {
-          drawStreets(dc)
-        } else if (!loadedStreetDcRef.current.has(dc)) {
-          loadedStreetDcRef.current.add(dc)
-          ;(window as any).onStreetsLoaded = (loadedDc: string) => {
-            const currentDc = districtCodeFor(stateRef.current.mfyGeo, stateRef.current.selectedDistrict)
-            if (currentDc === loadedDc) drawStreets(loadedDc)
-          }
-          const script = document.createElement('script')
-          script.src = `/geojson/streets/streets_d_${dc}.js`
-          script.onload = () => { document.body.removeChild(script) }
-          script.onerror = () => {
-            loadedStreetDcRef.current.delete(dc)
-            document.body.removeChild(script)
-            console.error(`Ko'cha ma'lumotlari yuklanmadi: tuman kodi ${dc}`)
-          }
-          document.body.appendChild(script)
-        }
-      }
-    } else {
-      if (streetsLayerRef.current) { map.removeLayer(streetsLayerRef.current); streetsLayerRef.current = null }
-      selectedStreetRef.current = null
-    }
-  }
-
-  useEffect(() => {
-    if (!ref.current) return
-
-    if (!document.getElementById('leaflet-css')) {
-      const link = document.createElement('link')
-      link.id = 'leaflet-css'
-      link.rel = 'stylesheet'
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
-      document.head.appendChild(link)
-    }
-
-    if (!document.getElementById('mfy-highlight-style')) {
-      const style = document.createElement('style')
-      style.id = 'mfy-highlight-style'
-      style.textContent = `
-        .mfy-highlight-poligon path {
-          filter: drop-shadow(0 4px 6px rgba(245, 158, 11, 0.45));
-        }
-      `
-      document.head.appendChild(style)
-    }
-
-    function init() {
-      const L = (window as any).L
-      if (!L || !ref.current || mapRef.current) return
-
-      const map = L.map(ref.current, {
-        center: [40.72, 72.35],
-        zoom: 9,
-        scrollWheelZoom: false,
-      })
-
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '© OpenStreetMap',
-        maxZoom: 17,
-      }).addTo(map)
-
-      mapRef.current = map
-      render()
-    }
-
-    if (!(window as any).L) {
-      if (!document.getElementById('leaflet-js')) {
-        const s = document.createElement('script')
-        s.id = 'leaflet-js'
-        s.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
-        s.onload = init
-        document.head.appendChild(s)
-      } else {
-        document.getElementById('leaflet-js')!.addEventListener('load', init)
-      }
-    } else {
-      init()
-    }
-
-    return () => {
-      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; layerRef.current = null; mfyLayerRef.current = null; streetsLayerRef.current = null; selectedStreetRef.current = null }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  // Ma'lumot yoki tanlov o'zgarganda qayta chizish
-  useEffect(() => { render() }, [districts, geo, selectedDistrict, mfyGeo, selectedMfy])
-
-  return <div ref={ref} style={{ width: '100%', height: '100%' }} />
-}
 
 // ── helpers ─────────────────────────────────────────────────────────────────
 function yangilikColor(tur: string) {
@@ -349,6 +104,9 @@ export default function MyDistrictPage() {
   const [mapView, setMapView] = useState<'map' | 'list'>('map')
   const [mfySearch, setMfySearch] = useState<string>('')
   const [mfySortBy, setMfySortBy] = useState<'name' | 'area'>('name')
+  const [basemap, setBasemap] = useState<BasemapKey>('xarita')
+  const [view3d, setView3d] = useState<boolean>(true)
+  const [districtSearch, setDistrictSearch] = useState<string>('')
 
   const { data: mfylar = [] } = useQuery<MfyItem[]>({
     queryKey: ['mfylar'],
@@ -372,6 +130,10 @@ export default function MyDistrictPage() {
     color: DISTRICT_COLORS[name],
     mfyCount: mfylar.filter(m => m.district === name).length,
   }))
+
+  const filteredDistricts = districtSearch
+    ? districts.filter(d => d.name.toLowerCase().includes(districtSearch.toLowerCase()))
+    : districts
 
   // MFY maydon ma'lumotlarini performance uchun cache qil
   const mfyAreaMap = useMemo(() => {
@@ -481,13 +243,19 @@ export default function MyDistrictPage() {
         <div className="absolute inset-4 rounded-2xl shadow-sm overflow-hidden backdrop-blur-md"
           style={{ background: cardBg, border: `1px solid ${border}` }}>
           <div style={{ height: '100%', width: '100%' }}>
-            <TumanlarXarita
+            <TumanlarXaritaGL
               districts={districts}
               geo={geo}
               selectedDistrict={selectedDistrict}
               onSelect={name => selectDistrict(name === selectedDistrict ? null : name)}
               mfyGeo={mfyGeo}
               selectedMfy={selectedMfy}
+              onSelectMfy={(name, district) => {
+                const found = mfylar.find(m => m.name === name && m.district === district)
+                setSelectedMfyId(prev => (found ? (found.id === prev ? null : found.id) : prev))
+              }}
+              basemap={basemap}
+              view3d={view3d}
             />
           </div>
         </div>
@@ -495,7 +263,7 @@ export default function MyDistrictPage() {
         {/* Chap panel — xarita ustida suzadi */}
         <div className="absolute top-4 left-4 bottom-4 flex flex-col rounded-xl overflow-hidden"
           style={{
-            width: 360,
+            width: 'clamp(260px, 22vw, 360px)',
             zIndex: 1000,
             background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
             backdropFilter: 'blur(8px)',
@@ -512,8 +280,37 @@ export default function MyDistrictPage() {
                   {districts.length} tuman · {mfylar.length} MFY
                 </div>
               </div>
+              <div className="px-3 py-2.5 border-b flex-shrink-0"
+                style={{ borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.04)' }}>
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Tuman qidirish..."
+                    value={districtSearch}
+                    onChange={(e) => setDistrictSearch(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '6px 10px 6px 28px',
+                      borderRadius: 8,
+                      fontSize: 12,
+                      border: `1px solid ${dark ? 'rgba(100,140,200,0.2)' : 'rgba(0,0,0,0.1)'}`,
+                      background: dark ? 'rgba(255,255,255,0.05)' : '#f1f5f9',
+                      color: dark ? '#e2e8f0' : '#1e293b',
+                    }}
+                  />
+                  <svg style={{ position: 'absolute', left: 8, top: '50%', transform: 'translateY(-50%)', width: 14, height: 14, color: textSecondary }} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" /></svg>
+                  {districtSearch && (
+                    <button onClick={() => setDistrictSearch('')}
+                      style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)', color: textSecondary, background: 'none', border: 'none', cursor: 'pointer', fontSize: 16 }}>
+                      ✕
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="flex-1 overflow-y-auto">
-                {districts.map(d => (
+                {filteredDistricts.length === 0 ? (
+                  <div className="px-4 py-8 text-center" style={{ color: textSecondary, fontSize: 12 }}>Tuman topilmadi</div>
+                ) : filteredDistricts.map(d => (
                   <button key={d.name}
                     onClick={() => selectDistrict(d.name)}
                     className="w-full text-left flex items-center gap-2.5 px-4 py-3 border-b transition-all hover:opacity-80"
@@ -554,6 +351,17 @@ export default function MyDistrictPage() {
                     {selectedMfylar.length} MFY · {totalAreaSelected.toFixed(1)} ga
                   </div>
                 </div>
+              </div>
+
+              {/* Ko'cha turlari (+ POI, faqat Andijon shahar uchun) legendasi */}
+              <div className="px-3 py-2 border-b flex-shrink-0 flex flex-wrap gap-x-2.5 gap-y-1"
+                style={{ borderColor: dark ? 'rgba(100,140,200,0.08)' : 'rgba(0,0,0,0.04)' }}>
+                {Object.entries(STREET_TYPE_COLORS).map(([label, color]) => (
+                  <div key={label} className="flex items-center gap-1" style={{ fontSize: 10, color: textSecondary }}>
+                    <span style={{ width: 10, height: 2, background: color, display: 'inline-block', borderRadius: 1 }} />
+                    {label}
+                  </div>
+                ))}
               </div>
 
               {/* Qidiruv va saralash */}
@@ -642,8 +450,8 @@ export default function MyDistrictPage() {
           )}
         </div>
 
-        {/* O'ng yuqorida statistika chiplari */}
-        <div className="absolute top-4 right-4 flex flex-col gap-2" style={{ zIndex: 1000, maxWidth: '300px' }}>
+        {/* O'ng yuqorida statistika chiplari (Leaflet zoom tugmalari topright'da bo'lgani uchun pastroqdan boshlanadi) */}
+        <div className="absolute right-4 flex flex-col gap-2" style={{ top: 84, zIndex: 1000, maxWidth: '300px' }}>
           <div
             className="backdrop-blur-md rounded-lg px-4 py-2 text-center shadow-sm"
             style={{
@@ -669,6 +477,51 @@ export default function MyDistrictPage() {
             <div style={{ fontSize: 10, color: textSecondary, marginTop: 2 }}>
               {selectedDistrict ? 'Gektari' : 'MFY'}
             </div>
+          </div>
+
+          {/* Xarita qatlami: Xarita / Sputnik / Relyef */}
+          <div className="backdrop-blur-md rounded-lg p-1 flex gap-1 shadow-sm"
+            style={{
+              background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+              border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+            {([
+              { key: 'xarita' as const, label: 'Xarita' },
+              { key: 'sputnik' as const, label: 'Sputnik' },
+              { key: 'relyef' as const, label: 'Relyef' },
+            ]).map(opt => (
+              <button key={opt.key}
+                onClick={() => setBasemap(opt.key)}
+                className="flex-1 py-1.5 rounded-md text-xs font-medium transition-colors"
+                style={{
+                  background: basemap === opt.key ? '#1e40af' : 'transparent',
+                  color: basemap === opt.key ? '#fff' : textSecondary,
+                }}>
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 2D / 3D almashtirgich */}
+          <div className="backdrop-blur-md rounded-lg p-1 flex gap-1 shadow-sm"
+            style={{
+              background: dark ? 'rgba(20,28,39,0.93)' : 'rgba(255,255,255,0.95)',
+              border: `1px solid ${dark ? '#33455e' : 'rgba(0,0,0,0.08)'}`,
+            }}>
+            {([
+              { key: false, label: '2D' },
+              { key: true, label: '3D' },
+            ]).map(opt => (
+              <button key={opt.label}
+                onClick={() => setView3d(opt.key)}
+                className="flex-1 py-1.5 rounded-md text-xs font-medium transition-colors"
+                style={{
+                  background: view3d === opt.key ? '#1e40af' : 'transparent',
+                  color: view3d === opt.key ? '#fff' : textSecondary,
+                }}>
+                {opt.label}
+              </button>
+            ))}
           </div>
         </div>
 
