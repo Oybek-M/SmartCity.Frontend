@@ -35,11 +35,15 @@ html.night ::-webkit-scrollbar-thumb:hover { background: rgba(80,120,180,0.35); 
 .dark ::-webkit-scrollbar-thumb:hover { background: rgba(100, 140, 200, 0.4); }
 
 /* ── Card glass enhancement ── */
-/* bg-white cards get a faint frosted quality over the gradient background */
-.bg-white {
+/* bg-white cards get a faint frosted quality over the gradient background.
+   :not([class*="dark:bg-"]) — elementlar o'zining dark-rejim uchun alohida
+   fon classi (masalan dark:bg-slate-700) belgilagan bo'lsa, shu qoida
+   ularga tegmaydi (aks holda !important tufayli dark: rejimda ham majburiy
+   oq fon chiqib, matn o'qilmay qolardi — masalan qidiruv inputlari). */
+.bg-white:not([class*="dark:bg-"]) {
   background: rgba(255, 255, 255, 0.93) !important;
 }
-.dark .bg-white {
+.dark .bg-white:not([class*="dark:bg-"]) {
   background: rgba(255, 255, 255, 0.93) !important;
 }
 
