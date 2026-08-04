@@ -1,39 +1,47 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import Layout from './components/Layout'
 import ProtectedRoute from './components/ProtectedRoute'
 import LoginPage from './pages/LoginPage'
-import DashboardPage from './pages/DashboardPage'
-import OrganizationsPage from './pages/OrganizationsPage'
-import BuildingsPage from './pages/BuildingsPage'
-import RoomsPage from './pages/RoomsPage'
-import SensorsPage from './pages/SensorsPage'
-import AlertsPage from './pages/AlertsPage'
-import UsersPage from './pages/UsersPage'
-import ArchivePage from './pages/ArchivePage'
-import OrganizationDetailPage from './pages/OrganizationDetailPage'
-import NavSettingsPage from './pages/NavSettingsPage'
-import MapPage from './pages/MapPage'
-import ReportsPage from './pages/ReportsPage'
-import SettingsPlaceholderPage from './pages/SettingsPlaceholderPage'
-import WialonSettingsPage from './pages/WialonSettingsPage'
-import ModulesPage from './pages/ModulesPage'
-import TozaHududPage from './pages/TozaHududPage'
-import ObodonlashtirishPage from './pages/ObodonlashtirishPage'
-import EmployeesPage from './pages/EmployeesPage'
-import InfratuzilmaPage from './pages/InfratuzilmaPage'
-import AtrOfMuhitPage from './pages/AtrOfMuhitPage'
-import CameraPage from './pages/CameraPage'
-import MobilePage from './pages/MobilePage'
-import MyDistrictPage from './pages/MyDistrictPage'
-import BilimMarkaziPage from './pages/BilimMarkaziPage'
-import MurojaatPage from './pages/MurojaatPage'
-import YolHarakatiPage from './pages/YolHarakatiPage'
-import AiAssistantPage from './pages/AiAssistantPage'
-import FarovonHayotPage from './pages/FarovonHayotPage'
-import MfyBoshqaruvPage from './pages/MfyBoshqaruvPage'
-import NoroziKayfiyatPage from './pages/NoroziKayfiyatPage'
-import OrgTypesPage from './pages/OrgTypesPage'
+
+// ── Sahifalar lazy-loading orqali yuklanadi ────────────────────────
+// Sabab: barcha sahifalar avval bitta ~1.75MB JS faylga yig'ilib,
+// har bir yuklanishda (hatto login sahifasida ham) to'liq yuklab
+// olinar edi. Endi har bir sahifa faqat o'sha route ochilganda
+// alohida chunk sifatida yuklanadi (React Router v7 + React.lazy).
+const DashboardPage           = lazy(() => import('./pages/DashboardPage'))
+const OrganizationsPage       = lazy(() => import('./pages/OrganizationsPage'))
+const BuildingsPage           = lazy(() => import('./pages/BuildingsPage'))
+const RoomsPage               = lazy(() => import('./pages/RoomsPage'))
+const SensorsPage             = lazy(() => import('./pages/SensorsPage'))
+const AlertsPage              = lazy(() => import('./pages/AlertsPage'))
+const UsersPage               = lazy(() => import('./pages/UsersPage'))
+const ArchivePage             = lazy(() => import('./pages/ArchivePage'))
+const OrganizationDetailPage  = lazy(() => import('./pages/OrganizationDetailPage'))
+const NavSettingsPage         = lazy(() => import('./pages/NavSettingsPage'))
+const MapPage                 = lazy(() => import('./pages/MapPage'))
+const ReportsPage             = lazy(() => import('./pages/ReportsPage'))
+const SettingsPlaceholderPage = lazy(() => import('./pages/SettingsPlaceholderPage'))
+const WialonSettingsPage      = lazy(() => import('./pages/WialonSettingsPage'))
+const ModulesPage             = lazy(() => import('./pages/ModulesPage'))
+const TozaHududPage           = lazy(() => import('./pages/TozaHududPage'))
+const ObodonlashtirishPage    = lazy(() => import('./pages/ObodonlashtirishPage'))
+const EmployeesPage           = lazy(() => import('./pages/EmployeesPage'))
+const InfratuzilmaPage        = lazy(() => import('./pages/InfratuzilmaPage'))
+const AtrOfMuhitPage          = lazy(() => import('./pages/AtrOfMuhitPage'))
+const CameraPage              = lazy(() => import('./pages/CameraPage'))
+const MobilePage              = lazy(() => import('./pages/MobilePage'))
+const MyDistrictPage          = lazy(() => import('./pages/MyDistrictPage'))
+const BilimMarkaziPage        = lazy(() => import('./pages/BilimMarkaziPage'))
+const MurojaatPage            = lazy(() => import('./pages/MurojaatPage'))
+const YolHarakatiPage         = lazy(() => import('./pages/YolHarakatiPage'))
+const AiAssistantPage         = lazy(() => import('./pages/AiAssistantPage'))
+const FarovonHayotPage        = lazy(() => import('./pages/FarovonHayotPage'))
+const MfyBoshqaruvPage        = lazy(() => import('./pages/MfyBoshqaruvPage'))
+const NoroziKayfiyatPage      = lazy(() => import('./pages/NoroziKayfiyatPage'))
+const OrgTypesPage            = lazy(() => import('./pages/OrgTypesPage'))
+const MaktablarDavomatPage    = lazy(() => import('./pages/MaktablarDavomatPage'))
 
 const qc = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 10_000 } },
@@ -41,10 +49,24 @@ const qc = new QueryClient({
 
 const adminRoles = ['developer', 'superadmin', 'admin']
 
+function RouteLoading() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '60vh' }}>
+      <div style={{
+        width: 36, height: 36, borderRadius: '50%',
+        border: '3px solid rgba(100,116,139,0.25)', borderTopColor: '#2d6a9f',
+        animation: 'sc-spin 0.8s linear infinite',
+      }} />
+      <style>{'@keyframes sc-spin { to { transform: rotate(360deg) } }'}</style>
+    </div>
+  )
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={qc}>
       <BrowserRouter>
+        <Suspense fallback={<RouteLoading />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
 
@@ -84,6 +106,7 @@ export default function App() {
             <Route path="yol-harakati"       element={<ProtectedRoute module="services"><YolHarakatiPage /></ProtectedRoute>} />
             <Route path="ai-assistant"        element={<ProtectedRoute module="services"><AiAssistantPage /></ProtectedRoute>} />
             <Route path="farovon-hayot"       element={<ProtectedRoute module="services"><FarovonHayotPage /></ProtectedRoute>} />
+            <Route path="maktablar-davomat"   element={<ProtectedRoute module="services"><MaktablarDavomatPage /></ProtectedRoute>} />
             <Route
               path="users"
               element={
@@ -136,6 +159,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </QueryClientProvider>
   )
