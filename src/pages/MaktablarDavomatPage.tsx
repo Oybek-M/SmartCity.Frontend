@@ -12,6 +12,7 @@ import {
 interface AttenxRegion {
   id: number
   name: string
+  schoolCount: number
 }
 
 interface AttenxSchool {
@@ -60,6 +61,18 @@ export default function MaktablarDavomatPage() {
 
   const [regionId, setRegionId] = useState<number | null>(null)
   const [schoolId, setSchoolId] = useState<number | null>(null)
+
+  // Tuman ichidagi maktablar ro'yxati — qidiruv/sort (ba'zi tumanlarda 50+ maktab bo'lgani uchun).
+  const [schoolSearch, setSchoolSearch] = useState('')
+  const [schoolSort, setSchoolSort] = useState<{ key: 'name' | 'studentCount'; dir: 'asc' | 'desc' }>({ key: 'name', dir: 'asc' })
+
+  useEffect(() => {
+    setSchoolSearch(''); setSchoolSort({ key: 'name', dir: 'asc' })
+  }, [regionId])
+
+  function toggleSchoolSort(key: 'name' | 'studentCount') {
+    setSchoolSort(p => p.key === key ? { key, dir: p.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'studentCount' ? 'desc' : 'asc' })
+  }
 
   // To'liq PII — FAQAT sahifa xotirasida (useState), hech qachon keshlanmaydi/saqlanmaydi.
   // Maktab o'zgarsa yoki sahifadan chiqilsa avtomatik tozalanadi.
@@ -119,6 +132,7 @@ export default function MaktablarDavomatPage() {
   const { data: regions, isLoading: regionsLoading } = useQuery({
     queryKey: ['attenx-regions'],
     queryFn: () => api.get<AttenxRegion[]>('/maktablar-davomat/regions').then(r => r.data),
+    select: data => [...data].sort((a, b) => a.name.localeCompare(b.name, 'uz')),
   })
 
   const { data: schools, isLoading: schoolsLoading } = useQuery({
@@ -126,6 +140,20 @@ export default function MaktablarDavomatPage() {
     queryFn: () => api.get<AttenxSchool[]>(`/maktablar-davomat/regions/${regionId}/schools`).then(r => r.data),
     enabled: regionId !== null,
   })
+
+  const schoolsFilteredSorted = useMemo(() => {
+    if (!schools) return []
+    const q = schoolSearch.trim().toLowerCase()
+    let rows = schools.filter(s =>
+      !q || s.name.toLowerCase().includes(q) || (s.address ?? '').toLowerCase().includes(q))
+    rows = [...rows].sort((a, b) => {
+      const cmp = schoolSort.key === 'name'
+        ? a.name.localeCompare(b.name, 'uz')
+        : a.studentCount - b.studentCount
+      return schoolSort.dir === 'asc' ? cmp : -cmp
+    })
+    return rows
+  }, [schools, schoolSearch, schoolSort])
 
   const { data: school, isLoading: schoolLoading } = useQuery({
     queryKey: ['attenx-school', schoolId],
@@ -223,9 +251,12 @@ export default function MaktablarDavomatPage() {
                   onClick={() => setRegionId(r.id)}
                   className="flex items-center justify-between gap-2 px-4 py-3 rounded-xl border border-gray-200 dark:border-slate-600 hover:border-violet-400 dark:hover:border-violet-500 hover:bg-violet-50 dark:hover:bg-violet-900/20 transition-colors text-left"
                 >
-                  <span className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
+                  <span className="flex items-center gap-2 min-w-0">
                     <MapPin size={15} className="text-violet-500 shrink-0" />
-                    {r.name}
+                    <span className="flex flex-col min-w-0">
+                      <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">{r.name}</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-500">{r.schoolCount} ta maktab</span>
+                    </span>
                   </span>
                   <ChevronRight size={16} className="text-slate-400 shrink-0" />
                 </button>
@@ -249,8 +280,36 @@ export default function MaktablarDavomatPage() {
           ) : !schools?.length ? (
             <EmptyRow text="Bu hududda maktablar topilmadi" />
           ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 mb-3">
+                <div className="relative flex-1 min-w-[180px]">
+                  <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    value={schoolSearch}
+                    onChange={e => setSchoolSearch(e.target.value)}
+                    placeholder="Maktab nomi yoki manzil bo'yicha qidirish..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg text-slate-800 dark:text-slate-100 focus:outline-none focus:border-violet-400"
+                  />
+                </div>
+                <button
+                  onClick={() => toggleSchoolSort('name')}
+                  className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border ${schoolSort.key === 'name' ? 'border-violet-400 text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/20' : 'border-gray-200 dark:border-slate-600 text-slate-500 dark:text-slate-400'}`}
+                >
+                  <ArrowUpDown size={12} /> Nomi {schoolSort.key === 'name' && (schoolSort.dir === 'asc' ? '↑' : '↓')}
+                </button>
+                <button
+                  onClick={() => toggleSchoolSort('studentCount')}
+                  className={`flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border ${schoolSort.key === 'studentCount' ? 'border-violet-400 text-violet-600 dark:text-violet-400 bg-violet-50 dark:bg-violet-900/20' : 'border-gray-200 dark:border-slate-600 text-slate-500 dark:text-slate-400'}`}
+                >
+                  <ArrowUpDown size={12} /> O'quvchilar soni {schoolSort.key === 'studentCount' && (schoolSort.dir === 'asc' ? '↑' : '↓')}
+                </button>
+                <span className="text-xs text-slate-400 dark:text-slate-500">{schoolsFilteredSorted.length} / {schools.length} maktab</span>
+              </div>
+              {schoolsFilteredSorted.length === 0 ? (
+                <EmptyRow text="Qidiruv bo'yicha maktab topilmadi" />
+              ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {schools.map(s => (
+              {schoolsFilteredSorted.map(s => (
                 <button
                   key={s.id}
                   onClick={() => setSchoolId(s.id)}
@@ -269,6 +328,8 @@ export default function MaktablarDavomatPage() {
                 </button>
               ))}
             </div>
+              )}
+            </>
           )}
         </div>
       )}
