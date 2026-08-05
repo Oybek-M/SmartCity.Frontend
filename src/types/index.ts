@@ -7,6 +7,7 @@ export interface LoginResponse {
   orgId?: number | null
   modules: string[]
   districts: string[]
+  canViewAttenxPii: boolean
 }
 
 export type UserRole = 'developer' | 'superadmin' | 'admin' | 'operator' | 'viewer' | 'orgresponsible'
@@ -24,6 +25,7 @@ export interface User {
   organization?: { id: number; name: string } | null
   modules?: string[]
   districts?: string[]
+  canViewAttenxPii?: boolean
 }
 
 export interface PagedResult<T> {

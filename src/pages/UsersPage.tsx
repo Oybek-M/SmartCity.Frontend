@@ -8,7 +8,7 @@ import { usePermission } from '../hooks/usePermission'
 import { useAuthStore } from '../store/auth'
 import { Plus, Pencil, Trash2, Key, ToggleLeft, Search, X } from 'lucide-react'
 
-const emptyForm = { name: '', email: '', role: 'viewer', orgId: 0, password: '' }
+const emptyForm = { name: '', email: '', role: 'viewer', orgId: 0, password: '', canViewAttenxPii: false }
 
 export default function UsersPage() {
   const qc = useQueryClient()
@@ -47,7 +47,7 @@ export default function UsersPage() {
     onError: () => setError("Foydalanuvchi yaratishda xatolik"),
   })
   const editMut = useMutation({
-    mutationFn: (d: typeof form) => api.put(`/users/${selected!.id}`, { name: d.name, email: d.email, role: d.role, orgId: d.orgId || null }),
+    mutationFn: (d: typeof form) => api.put(`/users/${selected!.id}`, { name: d.name, email: d.email, role: d.role, orgId: d.orgId || null, canViewAttenxPii: d.canViewAttenxPii }),
     onSuccess: () => { invalidate(); setModal(null); setError(null) },
     onError: () => setError("Tahrirlashda xatolik"),
   })
@@ -82,7 +82,7 @@ export default function UsersPage() {
   function openCreate() { setForm(emptyForm); setModal('create') }
   function openEdit(u: User) {
     setSelected(u)
-    setForm({ name: u.name, email: u.email, role: u.role, orgId: u.orgId ?? 0, password: '' })
+    setForm({ name: u.name, email: u.email, role: u.role, orgId: u.orgId ?? 0, password: '', canViewAttenxPii: u.canViewAttenxPii ?? false })
     setModal('edit')
   }
 
@@ -230,6 +230,20 @@ export default function UsersPage() {
                   <p className="text-xs text-red-500 mt-1">Mas'ul rolida tashkilot tanlash majburiy</p>
                 )}
               </div>
+            )}
+            {isGlobalAdmin && modal === 'edit' && form.role !== 'developer' && (
+              <label className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/40 rounded-lg px-3 py-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.canViewAttenxPii}
+                  onChange={e => setForm(p => ({ ...p, canViewAttenxPii: e.target.checked }))}
+                  className="mt-0.5"
+                />
+                <span>
+                  ATTENX o'quvchi shaxsiy ma'lumotlarini (FIO/PINFL/telefon) ko'rishga ruxsat
+                  <span className="block text-[11px] opacity-70">Faqat "Maktablar davomat" moduli ichida, runtime'da — hech qachon saqlanmaydi</span>
+                </span>
+              </label>
             )}
             <div className="flex gap-3 pt-2">
               <button onClick={() => setModal(null)} className="flex-1 py-2 text-sm bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 rounded-lg text-slate-600 dark:text-slate-300 transition-colors">Bekor</button>

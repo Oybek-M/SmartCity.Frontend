@@ -28,10 +28,14 @@ export function useJwtExpiry() {
         if (refreshedRef.current) return
         try {
           const res = await api.post('/auth/refresh')
-          const d   = res.data as { token: string; userId: number; name: string; email: string; role: string; orgId?: number | null }
+          const d = res.data as {
+            token: string; userId: number; name: string; email: string; role: string
+            orgId?: number | null; modules: string[]; districts: string[]; canViewAttenxPii: boolean
+          }
           setAuth(d.token, {
             id: d.userId, name: d.name, email: d.email,
             role: d.role as any, isActive: true, orgId: d.orgId ?? undefined,
+            modules: d.modules, districts: d.districts, canViewAttenxPii: d.canViewAttenxPii,
           })
           refreshedRef.current = true
           toast.success('Sessiya muvaffaqiyatli yangilandi', { duration: 2000 })

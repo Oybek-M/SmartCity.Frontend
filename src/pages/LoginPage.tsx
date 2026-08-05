@@ -27,6 +27,7 @@ export default function LoginPage() {
         isActive: true,
         modules: data.modules,
         districts: data.districts,
+        canViewAttenxPii: data.canViewAttenxPii,
       }
       setAuth(data.token, user)
       navigate('/')

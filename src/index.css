@@ -16,6 +16,12 @@ body {
   min-height: 100vh;
 }
 
+/* ── Dark mode (body fallback — LoginPage va h.k. dark:bg-transparent bilan
+   shu fonga tayanadi; .sc-root (Layout.tsx) bilan bir xil rang) ── */
+html:not(.night).dark body {
+  background: linear-gradient(160deg, #080e1c 0%, #0b1525 35%, #0c1d33 70%, #091423 100%);
+}
+
 /* ── Night mode (deep dark, coldest) ── */
 html.night {
   color-scheme: dark;
