@@ -14,6 +14,11 @@ import {
   Navigation, Siren, Stethoscope, HeartHandshake,
   SlidersHorizontal, EyeOff, Pencil, Plus, RotateCcw,
   Check, ChevronDown,
+  Zap, Droplet, Flame, Server, Database, Globe, Shield, Home,
+  Truck, Wrench, Factory, Battery, Sun, Thermometer, Gauge,
+  Wallet, Package, Compass, Flag, Award, Clock, Calendar,
+  MessageSquare, Mail, Video, Printer, Monitor, Cloud, Lock, Key,
+  Landmark, Scale, ShoppingCart, Briefcase, Radio, HardDrive, Layers, QrCode,
 } from 'lucide-react'
 
 // ── CSS for dark/night mode ModCard overrides ───────────────────────────────
@@ -66,6 +71,44 @@ export const ICON_OPTIONS = [
   { key: 'Siren', Icon: Siren, label: 'Tez yordam' },
   { key: 'Stethoscope', Icon: Stethoscope, label: "Sog'liq" },
   { key: 'LayoutGrid', Icon: LayoutGrid, label: 'Grid' },
+  { key: 'Zap', Icon: Zap, label: 'Elektr' },
+  { key: 'Droplet', Icon: Droplet, label: 'Suv' },
+  { key: 'Flame', Icon: Flame, label: 'Gaz' },
+  { key: 'Server', Icon: Server, label: 'Server' },
+  { key: 'Database', Icon: Database, label: 'Baza' },
+  { key: 'Globe', Icon: Globe, label: 'Internet' },
+  { key: 'Shield', Icon: Shield, label: 'Himoya' },
+  { key: 'Home', Icon: Home, label: 'Uy' },
+  { key: 'Truck', Icon: Truck, label: 'Transport' },
+  { key: 'Wrench', Icon: Wrench, label: "Ta'mirlash" },
+  { key: 'Factory', Icon: Factory, label: 'Zavod' },
+  { key: 'Battery', Icon: Battery, label: 'Batareya' },
+  { key: 'Sun', Icon: Sun, label: 'Quyosh' },
+  { key: 'Thermometer', Icon: Thermometer, label: 'Harorat' },
+  { key: 'Gauge', Icon: Gauge, label: "Ko'rsatkich" },
+  { key: 'Wallet', Icon: Wallet, label: 'Byudjet' },
+  { key: 'Package', Icon: Package, label: 'Paket' },
+  { key: 'Compass', Icon: Compass, label: 'Kompas' },
+  { key: 'Flag', Icon: Flag, label: 'Bayroq' },
+  { key: 'Award', Icon: Award, label: 'Mukofot' },
+  { key: 'Clock', Icon: Clock, label: 'Vaqt' },
+  { key: 'Calendar', Icon: Calendar, label: 'Kalendar' },
+  { key: 'MessageSquare', Icon: MessageSquare, label: 'Xabar' },
+  { key: 'Mail', Icon: Mail, label: 'Pochta' },
+  { key: 'Video', Icon: Video, label: 'Video' },
+  { key: 'Printer', Icon: Printer, label: 'Printer' },
+  { key: 'Monitor', Icon: Monitor, label: 'Monitor' },
+  { key: 'Cloud', Icon: Cloud, label: 'Bulut' },
+  { key: 'Lock', Icon: Lock, label: 'Qulf' },
+  { key: 'Key', Icon: Key, label: 'Kalit' },
+  { key: 'Landmark', Icon: Landmark, label: 'Hokimiyat' },
+  { key: 'Scale', Icon: Scale, label: 'Adliya' },
+  { key: 'ShoppingCart', Icon: ShoppingCart, label: 'Savdo' },
+  { key: 'Briefcase', Icon: Briefcase, label: 'Ish' },
+  { key: 'Radio', Icon: Radio, label: 'Aloqa' },
+  { key: 'HardDrive', Icon: HardDrive, label: 'Xotira' },
+  { key: 'Layers', Icon: Layers, label: 'Qatlamlar' },
+  { key: 'QrCode', Icon: QrCode, label: 'QR kod' },
 ]
 
 function getIcon(key: string) {
@@ -103,6 +146,7 @@ const CATEGORIES = [
 // ── Base module definitions ──────────────────────────────────────────────────
 const BASE_MODULES: Module[] = [
   { key: 'infra',      title: 'Infratuzilma',         Icon: Building2,    iconColor: '#1e40af', iconBg: '#dbeafe', to: '/infratuzilma', category: 'infra',     groupKey: 'infrastructure' },
+  { key: 'elektr',     title: 'Elektr tarmoqlari',    Icon: Zap,          iconColor: '#d97706', iconBg: '#fef3c7', to: '/', comingSoon: true, category: 'infra', groupKey: 'infrastructure' },
   { key: 'geomap',     title: 'Viloyat xaritasi',     Icon: Map,          iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/map',          category: 'infra',     groupKey: 'hudud' },
   { key: 'atrof',      title: 'Atrof-muhit nazorati', Icon: Activity,     iconColor: '#0d9488', iconBg: '#ccfbf1', to: '/atrof-muhit',  category: 'sensor',    groupKey: 'monitoring' },
   { key: 'crops',      title: "Ekinlar nazorati",     Icon: Sprout,       iconColor: '#16a34a', iconBg: '#dcfce7', to: '/atrof-muhit?tab=ekinlar', category: 'sensor', groupKey: 'monitoring' },
@@ -260,6 +304,25 @@ const emptyCustom: Omit<CustomModule, 'key'> = {
   category: 'services',
 }
 
+// ── Reusable field ──────────────────────────────────────────────────────────
+// DIQQAT: bu komponent ModulesPage tashqarisida bo'lishi SHART — aks holda
+// har bir tugma bosilganda (state o'zgarishida) React uni yangi komponent deb
+// hisoblab, <input>ni qayta yaratadi va fokus yo'qoladi (bitta harfdan keyin
+// input "unfocus" bo'lib qolgan bug shundan edi).
+function MField({ label, value, onChange, placeholder, type = 'text' }: {
+  label: string; value: string
+  onChange: (v: string) => void
+  placeholder?: string; type?: string
+}) {
+  return (
+    <div>
+      <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">{label}</label>
+      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} type={type}
+        className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-400" />
+    </div>
+  )
+}
+
 // ── Main component ───────────────────────────────────────────────────────────
 export default function ModulesPage() {
   const { isAdminUp } = usePermission()
@@ -369,18 +432,6 @@ export default function ModulesPage() {
     setAddForm({ ...emptyCustom })
     setShowAdd(false)
   }
-
-  const MField = ({ label, value, onChange, placeholder, type = 'text' }: {
-    label: string; value: string
-    onChange: (v: string) => void
-    placeholder?: string; type?: string
-  }) => (
-    <div>
-      <label className="text-xs text-slate-500 dark:text-slate-400 mb-1 block">{label}</label>
-      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} type={type}
-        className="w-full bg-white dark:bg-slate-700 border border-gray-300 dark:border-slate-600 rounded-lg px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-blue-400" />
-    </div>
-  )
 
   return (
     <div className="p-6">
